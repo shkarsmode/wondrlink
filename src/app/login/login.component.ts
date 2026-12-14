@@ -1,202 +1,147 @@
-import { Component } from '@angular/core';
+import { Location, NgTemplateOutlet } from '@angular/common';
+import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, inject, Injector, signal, ViewEncapsulation } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { JwtHelperService } from '@auth0/angular-jwt';
-import { take } from 'rxjs';
-import { ErrorLoginResponseDto } from 'src/app/shared/interfaces/ErrorLoginResponse.dto';
-import { AuthService } from 'src/app/shared/services/auth.service';
+import { firstValueFrom, Observable } from 'rxjs';
+import { IconComponent } from '../admin/kit/icon.component';
+import { reason } from '../admin/kit/text';
+import { wearPanelLook } from '../admin/look';
+import { AuthService } from '../shared/services/auth.service';
+import { LoadingService } from '../shared/services/loading-service.service';
 
+type Step = 'sign-in' | 'lost' | 'sent' | 'new-password' | 'changed';
+
+/** The answers of the server in plain words. */
+const ANSWERS: Readonly<Record<string, string>> = {
+    'Invalid password or username': 'Wrong email or password',
+    'The user has not activated an account yet': 'This account has not been approved yet',
+    'User has not been approved': 'This account has not been approved yet',
+    'User has not been found by email': 'There is no account with this email',
+    'Invalid token': 'This link no longer works. Ask for a new one',
+    'ThrottlerException: Too Many Requests': 'Too many attempts. Wait a minute and try again',
+};
+
+/** Sign in, and the way to a new password. */
 @Component({
     selector: 'app-login',
+    standalone: true,
+    imports: [IconComponent, NgTemplateOutlet, ReactiveFormsModule],
     templateUrl: './login.component.html',
-    styleUrls: ['./login.component.scss']
+    styleUrl: '../admin/styles/admin.scss',
+    encapsulation: ViewEncapsulation.None,
+    changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LoginComponent {
+    private readonly auth = inject(AuthService);
+    private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+    private readonly injector = inject(Injector);
+    private readonly location = inject(Location);
+    private readonly router = inject(Router);
+    private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
+    private readonly recoveryToken = this.query.get('recoveryToken') ?? this.keptToken() ?? '';
 
-    public isShowPassword: boolean = false;
-    public isShowError: boolean = false;
-    public errorMessages: string[] = [];
-    public recoveryEmail: string;
-    public email: string;
-    public password: string;
-    public isLostPassword: boolean = false;
-    public isCheckEmail: boolean = false;
-    public recoveryToken: string | null;
-    public newPassword: string;
-    public repeatPassword: string;
-    public isSending: boolean = false;
-    public isPasswordChanged: boolean = false;
+    private readonly forms = inject(FormBuilder).nonNullable;
 
-    constructor(
-        private authService: AuthService,
-        private router: Router,
-        private route: ActivatedRoute,
-        private jwtHelper: JwtHelperService
-    ) {}
+    protected readonly step = signal<Step>('sign-in');
+    protected readonly error = signal('');
+    protected readonly isSending = signal(false);
+    protected readonly isPasswordShown = signal(false);
 
-    public ngOnInit(): void {
-        this.getTokenFromRoute();
+    protected readonly account = this.forms.group({
+        email: ['', [Validators.required, Validators.email]],
+        password: ['', Validators.required],
+    });
+    protected readonly passwords = this.forms.group({
+        password: ['', Validators.required],
+        again: ['', Validators.required],
+    });
+
+    constructor() {
+        wearPanelLook();
+        // The white screen of the public site waits for its pictures. This page has none of them.
+        inject(LoadingService).skip();
+
+        if (this.recoveryToken) this.openRecovery(inject(JwtHelperService));
     }
 
-    private getTokenFromRoute(): void {
-        this.route.queryParams.subscribe(params => {
-            const token = params['recoveryToken'];
-            if (!token) {
-                this.recoveryToken = null;
-                return;
-            }
-
-            this.recoveryToken = token;
-            this.checkTokenExpiration();
-        });
+    protected go(step: Step): void {
+        this.step.set(step);
+        this.error.set('');
+        this.isPasswordShown.set(false);
+        afterNextRender(() => this.host.nativeElement.querySelector('input')?.focus(), { injector: this.injector });
     }
 
-    private checkTokenExpiration(): void {
-        const token = this.recoveryToken;
-        let isTokenExpired;
+    protected isWrong(name: 'email' | 'password'): boolean {
+        const control = this.account.controls[name];
+        return control.invalid && control.touched;
+    }
 
+    protected async signIn(): Promise<void> {
+        this.account.markAllAsTouched();
+        if (this.account.invalid) return;
+
+        const { email, password } = this.account.getRawValue();
+        if (!(await this.send(this.auth.loginWithAMail(email, password)))) return;
+
+        // The panel sends here with the address that was asked for.
+        const asked = this.query.get('returnUrl') ?? '';
+        await this.router.navigateByUrl(this.auth.isAdmin ? (/^\/admin(?=[/?]|$)/.test(asked) ? asked : '/admin') : '/');
+    }
+
+    protected async askForLetter(): Promise<void> {
+        const { email } = this.account.controls;
+        email.markAsTouched();
+
+        if (email.valid && (await this.send(this.auth.recoveryEmail(email.value)))) this.go('sent');
+    }
+
+    protected async changePassword(): Promise<void> {
+        const { password, again } = this.passwords.getRawValue();
+
+        if (!password || !again) this.error.set('Write the new password twice');
+        else if (password !== again) this.error.set('The two passwords are different');
+        else if (await this.send(this.auth.updatePassword(password, this.recoveryToken))) {
+            this.location.replaceState('/login');
+            this.go('changed');
+        }
+    }
+
+    private async send(request: Observable<unknown>): Promise<boolean> {
+        if (this.isSending()) return false;
+
+        this.error.set('');
+        this.isSending.set(true);
         try {
-            isTokenExpired = !!token ? this.jwtHelper.isTokenExpired(token) : true;
-        }
-        catch (err) {
-            // this.errorNotificationService.show('Forged token');
-            this.errorMessages.push('Token is invalid');
-            this.notifyAboutError();
-            this.recoveryToken = '';
-            return;
-        }
-        
-        if (isTokenExpired) {
-            this.errorMessages.push('Token expired');
-            this.notifyAboutError();
-            this.recoveryToken = '';
-        }
-    }
-    
-    public onSubmitForm(): void {
-        if (this.isEmptyForm || this.isSending) return;
-        
-        this.isSending = true;
-        this.authService.loginWithAMail(this.email, this.password)
-            .pipe(take(1))
-            .subscribe({
-                next: this.onSuccessfulLogIn.bind(this),
-                error: this.handleErrorAuthorization.bind(this)
-            });
-    }
-
-    public onSubmitRecoveryForm(): void {
-        if (this.isEmptyForm || this.isSending) return;
-
-        this.isSending = true;
-        this.authService.recoveryEmail(this.recoveryEmail)
-            .pipe(take(1))
-            .subscribe({
-                next: res => {
-                    console.log(res);
-                    this.isCheckEmail = true;
-                    this.isSending = false;
-                },
-                error: this.handleErrorAuthorization.bind(this)
-            });
-    }
-
-    public onSubmitNewPasswordForm(): void {
-        if (this.isValidNewPasswordForm || !this.recoveryToken || this.isSending) return;
-
-        this.isSending = true;
-        this.authService.updatePassword(this.newPassword, this.recoveryToken)
-            .pipe(take(1))
-            .subscribe({
-                next: res => {
-                    this.isSending = false;
-                    this.isPasswordChanged = true;
-                },
-                error: this.handleErrorAuthorization.bind(this)
-            });
-    }
-
-    public toggleLostPasswordFlow(): void {
-        this.isLostPassword = !this.isLostPassword;
-        this.isShowError = false;
-        this.errorMessages = [];
-    }
-
-    private onSuccessfulLogIn(): void {
-        this.errorMessages = [];
-        this.isSending = false;
-
-        if (this.authService.isAdmin) {
-            this.router.navigate(['/admin']);
-            return;
-        }
-
-        this.router.navigate(['/']);
-    }
-
-    private handleErrorAuthorization(error: ErrorLoginResponseDto): void {
-        this.errorMessages = [];
-        if (typeof error.message === 'string') {
-            this.errorMessages.push(error.message);
-        } else {
-            this.errorMessages = error.message;
-        }
-        
-        this.isShowError = true;
-        this.isSending = false;
-    }
-
-    private get isValidNewPasswordForm(): boolean {
-        this.errorMessages = [];
-
-        if (!this.newPassword) this.errorMessages.push('Please enter a new password');
-        if (!this.repeatPassword) this.errorMessages.push('Please repeat a new password');
-
-        if (!this.newPassword || !this.repeatPassword) {
-            this.notifyAboutError();
+            await firstValueFrom(request);
             return true;
-        }
-
-        if (this.newPassword !== this.repeatPassword) {
-            this.errorMessages.push('Passwords must match!');
-
-            this.notifyAboutError();
-            return true;
-        }
-        
-        return false;
-    }
-
-
-    private get isEmptyForm(): boolean {
-        this.errorMessages = [];
-
-        if (this.isLostPassword) {
-            if (!this.recoveryEmail) {
-                this.errorMessages.push('Please enter a email');
-                this.notifyAboutError();
-                return true;
-            }
-
+        } catch (error) {
+            const answer = reason(error);
+            this.error.set(ANSWERS[answer] ?? answer);
             return false;
+        } finally {
+            this.isSending.set(false);
         }
-
-        if (!this.email) this.errorMessages.push('Please enter a email');
-        if (!this.password) this.errorMessages.push('Please enter a password');
-
-        if (!this.password || !this.email) {
-            this.notifyAboutError();
-            return true;
-        }
-        
-        return false;
     }
 
-    private async notifyAboutError(): Promise<void> {
-        this.isShowError = true;
-        await new Promise(resolve => setTimeout(resolve, 300));
-        this.isShowError = false;
+    /**
+     * The link in the letter works for ten minutes. Its key leaves the address at once, so neither the next page
+     * nor the statistics can read it there. While it works it stays next to the address, for a reload.
+     */
+    private openRecovery(tokens: JwtHelperService): void {
+        let isAlive = false;
+        try {
+            isAlive = !tokens.isTokenExpired(this.recoveryToken);
+        } catch {
+            // Not a token at all.
+        }
+
+        this.location.replaceState('/login', '', isAlive ? { recoveryToken: this.recoveryToken } : null);
+        this.step.set(isAlive ? 'new-password' : 'lost');
+        if (!isAlive) this.error.set(ANSWERS['Invalid token']);
     }
 
-    public toggleShowingPassword = () => this.isShowPassword = !this.isShowPassword;
-
+    private keptToken(): string | undefined {
+        return (this.location.getState() as { readonly recoveryToken?: string } | null)?.recoveryToken;
+    }
 }

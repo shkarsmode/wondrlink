@@ -52,13 +52,14 @@ export class PostsService {
         );
     }
 
-    public uploadPost(post: IPost): Observable<IPost> {
+    public uploadPost(post: IPost & { userId: number }): Observable<IPost> {
         return this.http.post<IPost>(
             `${this.basePathApi}/${this.postsPath}`, post
         );
     }
 
-    public updatePostById(post: IPost): Observable<{ affected: number }> {
+    /** Fields that are left out stay as they are. */
+    public updatePostById(post: Partial<IPost>): Observable<{ affected: number }> {
         return this.http.post<{ affected: number }>(
             `${this.basePathApi}/${this.postsPath}/update`, 
             post

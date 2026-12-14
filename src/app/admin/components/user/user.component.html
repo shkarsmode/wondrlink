@@ -1,0 +1,83 @@
+<section class="page is-text">
+    <a class="page__back" routerLink="/admin/users">
+        <adm-icon name="arrow-left" [size]="16" />
+        Users
+    </a>
+
+    @switch (state()) {
+        @case ('loading') {
+            <div class="panel waiting" role="status" aria-label="Loading">
+                @for (row of [1, 2, 3, 4]; track row) {
+                    <span class="waiting__row"></span>
+                }
+            </div>
+        }
+        @case ('gone') {
+            <div class="panel blank">
+                <p class="blank__title">There is no such user any more</p>
+                <a class="btn" routerLink="/admin/users">All users</a>
+            </div>
+        }
+        @case ('failed') {
+            <div class="panel blank" role="alert">
+                <adm-icon name="triangle-alert" [size]="24" />
+                <p class="blank__title">The user did not load</p>
+                <button class="btn" type="button" (click)="load()">Try again</button>
+            </div>
+        }
+        @case ('ready') {
+            @if (user(); as user) {
+                <header class="page__head">
+                    <div class="with-thumb">
+                        <adm-avatar class="is-large" [name]="nameOf(user)" [picture]="user.avatar" />
+                        <div>
+                            <h1 class="page__title">{{ nameOf(user) }}</h1>
+                            <a class="link" [href]="'mailto:' + user.email">{{ user.email }}</a>
+                        </div>
+                    </div>
+                    <div class="buttons">
+                        <button class="btn is-danger" type="button" (click)="remove(user)">
+                            <adm-icon name="trash" />
+                            Delete
+                        </button>
+                    </div>
+                </header>
+
+                <div class="panel">
+                    <div class="panel__part">
+                        <h2 class="panel__title">Account</h2>
+                        <dl class="facts">
+                            @if (user.status) {
+                                <dt>Status</dt>
+                                <dd><adm-status [value]="user.status" /></dd>
+                            }
+                            @for (fact of facts(); track fact.label) {
+                                <dt>{{ fact.label }}</dt>
+                                <dd>{{ fact.value }}</dd>
+                            }
+                            @if (user.updatedAt) {
+                                <dt>Updated</dt>
+                                <dd class="number">{{ user.updatedAt | when: 'full' }}</dd>
+                            }
+                            <dt>Number</dt>
+                            <dd class="number">{{ user.id }}</dd>
+                        </dl>
+                    </div>
+                    <div class="panel__part">
+                        <h2 class="panel__title">Answers from the sign-up form</h2>
+                        @if (answers().length) {
+                            <dl class="facts is-long">
+                                @for (answer of answers(); track $index) {
+                                    <dt>{{ answer.label }}</dt>
+                                    <dd>{{ answer.value }}</dd>
+                                }
+                            </dl>
+                        } @else {
+                            <p class="muted">No answers</p>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    }
+</section>

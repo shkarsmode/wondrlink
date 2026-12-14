@@ -1,159 +1,105 @@
-import { Component, inject, OnInit } from '@angular/core';
-import { take } from 'rxjs';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { map, skip } from 'rxjs';
 import { IPost } from 'src/app/shared/interfaces/IPost';
-import { ProjectTypeEnum } from 'src/app/shared/interfaces/project-type.enum';
-import { AuthService } from 'src/app/shared/services/auth.service';
 import { PostsService } from 'src/app/shared/services/posts.service';
-import { StorageService } from 'src/app/shared/services/storage-service.service';
-import { UserService } from 'src/app/shared/services/user.service';
-import { AdminDialogService } from '../../services/admin-dialog.service';
+import { AskService } from '../../kit/ask.component';
+import { IconComponent } from '../../kit/icon.component';
+import { ListStateComponent } from '../../kit/list-state.component';
+import { PagedList, searchHere } from '../../kit/paged-list';
+import { PagerComponent } from '../../kit/pager.component';
+import { PictureDirective } from '../../kit/picture.directive';
+import { RowDirective } from '../../kit/row.directive';
+import { SearchComponent } from '../../kit/search.component';
+import { StatusComponent } from '../../kit/status.component';
+import { PicturePipe, WhenPipe } from '../../kit/text';
+import { ToastService } from '../../kit/toasts.component';
 import { ProjectService } from '../../services/project.service';
+import { nameOf } from '../../services/session.service';
+import { WORKSPACES } from '../../workspaces';
 
 @Component({
     selector: 'app-posts',
+    standalone: true,
+    imports: [
+        CdkMenu,
+        CdkMenuItem,
+        CdkMenuTrigger,
+        IconComponent,
+        ListStateComponent,
+        PagerComponent,
+        PictureDirective,
+        PicturePipe,
+        RouterLink,
+        RowDirective,
+        SearchComponent,
+        StatusComponent,
+        WhenPipe,
+    ],
     templateUrl: './posts.component.html',
-    styleUrls: ['./posts.component.scss']
+    changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PostsComponent implements OnInit {
-    
-    public posts: IPost[] = [];
-    public allPostsCount: number;
-    public isLoading: boolean = true;
-    public pagesCount: number;
-    public isLoadingMore: boolean = false;
+export class PostsComponent {
+    private readonly api = inject(PostsService);
+    private readonly project = inject(ProjectService);
+    private readonly asks = inject(AskService);
+    private readonly toasts = inject(ToastService);
+    private readonly router = inject(Router);
 
-    private limit: number = 10; // Number of items per page
-    public page: number = 0; // Current page number    
-    private deleteTimeout: any;
-    public isDeleting: boolean = false;
-    public activeDeletingIndex: number = -1;
+    protected readonly nameOf = nameOf;
+    protected readonly list = new PagedList<IPost>({
+        limit: 20,
+        filters: {},
+        read: (query) =>
+            searchHere(
+                query,
+                (page, limit) =>
+                    this.api
+                        .getPosts(limit, page - 1, true, this.project.current())
+                        .pipe(map(({ posts, allPostsCount }) => ({ items: posts, total: allPostsCount }))),
+                (post) => [post.header, post.subHeader, post.tag, post.user && nameOf(post.user)],
+            ),
+    });
 
-    private storageService: StorageService = inject(StorageService);
-    public projectService: ProjectService = inject(ProjectService);
-    public ProjectTypeEnum: typeof ProjectTypeEnum = ProjectTypeEnum;
-    private adminDialog = inject(AdminDialogService);
+    private readonly site = computed(() => WORKSPACES.find(({ type }) => type === this.project.current())!.site);
 
-    constructor(
-        private postsService: PostsService,
-        private authService: AuthService,
-        private userService: UserService
-    ) {}
-
-    public ngOnInit(): void {
-        this.getPosts();
+    constructor() {
+        // The menu can change the site while this list is on the screen.
+        toObservable(this.project.current)
+            .pipe(skip(1), takeUntilDestroyed())
+            .subscribe(() => this.list.reload());
     }
 
-    private setPagesCount(): void {
-        this.pagesCount = Math.ceil(this.allPostsCount / this.limit);
-        console.log(this.pagesCount)
+    protected stateOf(post: IPost): string {
+        if (post.hidden) return 'hidden';
+        return new Date(post.createdAt) > new Date() ? 'planned' : 'visible';
     }
 
-    private getPosts(isAddToExciting: boolean = false): void {
-        this.isLoading = !this.isLoadingMore ? true : false;
-
-        this.postsService.getPosts(this.limit, this.page, true, this.projectService.current)
-            .subscribe(response => {
-                if (isAddToExciting) {
-                    response.posts.forEach(post => this.posts.push(post));
-                } else {
-                    this.posts = response.posts;
-                }
-                
-                this.allPostsCount = response.allPostsCount;
-                
-                this.setPagesCount();
-                this.isLoading = false;
-                this.isLoadingMore = false;
-            });
+    protected linkOf(post: IPost): string {
+        return `${this.site()}/blogs/${post.id}`;
     }
 
-    public onPageChange(pageNumber: number) {
-        this.page = pageNumber;
-        this.getPosts();
+    protected edit(post: IPost): void {
+        void this.router.navigate(['/admin/edit-post', post.id]);
     }
 
-    public onButtonMoreClick(): void {
-        this.page++;
-        this.isLoadingMore = true;
-        this.getPosts(true);
-    }
+    protected async remove(post: IPost): Promise<void> {
+        const isSure = await this.asks.ask({
+            title: `Delete "${post.header}"?`,
+            text: 'The post disappears from the site at once. It cannot be brought back.',
+            yes: 'Delete',
+            danger: true,
+        });
+        if (!isSure) return;
 
-    public forward(): void {
-        if (this.page + 1 === this.pagesCount) return;
-
-        this.page++;
-        this.getPosts();
-    }
-
-    public back(): void {
-        if (this.page === 0) return;
-        
-        this.page--;
-        this.getPosts();
-    }
-
-    private deletePostByID(id: number): void {
-        const postToDelete = this.posts.filter(post => post.id === id)[0];
-        const indexPostToDelete = this.posts.indexOf(postToDelete);
-
-        this.posts = this.posts.filter(post => post.id !== id);
-        
-
-        this.postsService.deletePostById(id)
-            .pipe(take(1))
-            .subscribe({
-                next: _ => {
-                    const tempLimit = this.limit;
-                    const tempPage = this.page;
-
-                    this.limit = 1;
-                    this.page = this.posts?.length;
-
-                    this.isLoadingMore = true;
-                    this.getPosts(true);
-
-                    this.limit = tempLimit;
-                    this.page = tempPage;
-
-                    const token = this.storageService.get('token') as string;
-                    const myId = this.authService.getUserIdFromToken(token);
-                    if (myId === postToDelete.user?.id) {
-                        this.userService.profileUpdated$.next(true);
-                    }
-
-                    console.log('Post was deleted')
-                },
-                error: async _ => {
-                    this.posts.splice(indexPostToDelete, 0, postToDelete);
-                    await this.adminDialog.notice({
-                        tone: 'danger',
-                        icon: 'error',
-                        title: 'Could not delete post',
-                        message: `Post #${indexPostToDelete + 1} could not be deleted.`,
-                        confirmText: 'Close',
-                    });
-                }
-            });
-    }
-
-    public startDeleteTimeout(index: number): void {
-        this.isDeleting = true;
-        this.activeDeletingIndex = index;
-        this.deleteTimeout = setTimeout(() => {
-            this.deleteItem(index);
-        }, 1000); 
-    }
-
-    public clearDeleteTimeout(): void {
-        clearTimeout(this.deleteTimeout);
-        this.activeDeletingIndex = -1;
-        this.isDeleting = false;
-    }
-
-    public deleteItem(id: number): void {
-        this.isDeleting = false;
-        this.activeDeletingIndex = -1;
-
-        this.deletePostByID(id);
+        this.api.deletePostById(post.id!).subscribe({
+            next: () => {
+                this.list.remove(post.id!);
+                this.toasts.done('Post deleted');
+            },
+            error: (error) => this.toasts.failed('The post was not deleted', error),
+        });
     }
 }

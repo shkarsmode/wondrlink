@@ -1,162 +1,90 @@
-import { Component, inject } from '@angular/core';
-import { Router } from '@angular/router';
-import { take } from 'rxjs';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import { IUser } from 'src/app/shared/interfaces/IUser';
 import { UserTypeEnum } from 'src/app/shared/interfaces/UserTypeEnum';
-import { StorageService } from 'src/app/shared/services/storage-service.service';
-import { UserService } from '../../../shared/services/user.service';
-import { AdminDialogService } from '../../services/admin-dialog.service';
+import { UserService } from 'src/app/shared/services/user.service';
+import { AvatarComponent } from '../../kit/avatar.component';
+import { IconComponent } from '../../kit/icon.component';
+import { ListStateComponent } from '../../kit/list-state.component';
+import { PagedList, searchHere } from '../../kit/paged-list';
+import { PagerComponent } from '../../kit/pager.component';
+import { RowDirective } from '../../kit/row.directive';
+import { SearchComponent } from '../../kit/search.component';
+import { StatusComponent } from '../../kit/status.component';
+import { WhenPipe } from '../../kit/text';
+import { nameOf } from '../../services/session.service';
+import { UserRemovalService } from '../../services/user-removal.service';
 
 @Component({
     selector: 'app-users',
+    standalone: true,
+    imports: [
+        AvatarComponent,
+        CdkMenu,
+        CdkMenuItem,
+        CdkMenuTrigger,
+        IconComponent,
+        ListStateComponent,
+        PagerComponent,
+        RouterLink,
+        RowDirective,
+        SearchComponent,
+        StatusComponent,
+        WhenPipe,
+    ],
     templateUrl: './users.component.html',
-    styleUrls: ['./users.component.scss'],
+    changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UsersComponent {
-    public users: IUser[] = [];
-    public allUsersCount: number;
-    public isLoading: boolean = true;
-    public isLoadingMore: boolean = false;
-    public pagesCount: number;
-    public sortBy: UserTypeEnum | string = 'all';
-    public userTypeEnum: typeof UserTypeEnum = UserTypeEnum;
+    private readonly api = inject(UserService);
+    private readonly removal = inject(UserRemovalService);
+    private readonly router = inject(Router);
 
-    private limit: number = 10; // Number of items per page
-    public page: number = 0; // Current page number
-    private deleteTimeout: any;
-    private type: UserTypeEnum | null = null;
-    public isDeleting: boolean = false;
-    public activeDeletingIndex: number = -1;
+    protected readonly nameOf = nameOf;
+    protected readonly approved = signal<number | null>(null);
+    protected readonly types = [
+        { value: '', label: 'All types' },
+        { value: UserTypeEnum.Patient, label: 'Patients' },
+        { value: UserTypeEnum.Industry, label: 'Drug developers' },
+        { value: UserTypeEnum.Physician, label: 'Ecosystem' },
+    ];
+    protected readonly list = new PagedList<IUser, { type: string }>({
+        limit: 20,
+        filters: { type: this.types.map(({ value }) => value) },
+        read: (query) =>
+            searchHere(
+                query,
+                (page, limit) =>
+                    this.api
+                        .getUserWithPagination(limit, page - 1, (query.type || null) as UserTypeEnum | null)
+                        .pipe(map(({ users, allUsersCount }) => ({ items: users, total: allUsersCount }))),
+                (user) => [nameOf(user), user.email, user.phone, user.location, user.companyName],
+            ),
+    });
 
-    private storageService: StorageService = inject(StorageService);
-    private adminDialog = inject(AdminDialogService);
-
-    constructor(public userService: UserService, public router: Router) {}
-
-    public ngOnInit(): void {
-        this.blockPageForModerators();
-        this.getLocalStorageSortBy();
-        this.getUsers();
+    constructor() {
+        this.countApproved();
     }
 
-    private blockPageForModerators(): void {
-        if (this.userService.isModerator) {
-            this.router.navigateByUrl('/admin');
-        }
+    protected roleOf(user: IUser): string {
+        if (this.api.moderators.includes(user.email)) return 'Moderator';
+        return user.role === 'ADMIN' ? 'Admin' : '';
     }
 
-    private getLocalStorageSortBy(): void {
-        const sortBy = this.storageService.get('users-sort');
-        this.sortBy = sortBy ? sortBy : 'all';
+    protected open(user: IUser): void {
+        void this.router.navigate(['/admin/edit-user', user.id]);
     }
 
-    private setPagesCount(): void {
-        this.pagesCount = Math.ceil(this.allUsersCount / this.limit);
+    protected async remove(user: IUser): Promise<void> {
+        if (!(await this.removal.remove(user))) return;
+
+        this.list.remove(user.id);
+        this.countApproved();
     }
 
-    public getUsers(isAddToExciting: boolean = false): void {
-        this.isLoading = !this.isLoadingMore ? true : false;
-        const sortBy = (
-            this.sortBy === 'all' ? null : this.sortBy
-        ) as UserTypeEnum;
-
-        this.userService
-            .getUserWithPagination(this.limit, this.page, sortBy)
-            .subscribe({
-                next: (response) => {
-                    if (isAddToExciting) {
-                        response.users.forEach((user) => this.users.push(user));
-                    } else {
-                        this.users = response.users;
-                    }
-
-                    this.allUsersCount = response.allUsersCount;
-
-                    this.setPagesCount();
-                    this.isLoading = false;
-                    this.isLoadingMore = false;
-                },
-                error: (_) => {
-                    this.users = [];
-                    this.isLoading = false;
-                    this.isLoadingMore = false;
-                },
-            });
-    }
-
-    public onSelectionChange(): void {
-        this.onPageChange(0);
-        this.storageService.set('users-sort', this.sortBy);
-    }
-
-    public onPageChange(pageNumber: number) {
-        this.page = pageNumber;
-        this.getUsers();
-    }
-
-    public onButtonMoreClick(): void {
-        this.isLoadingMore = true;
-        this.page++;
-        this.getUsers(true);
-    }
-
-    private deleteUserByID(id: number): void {
-        const userToDelete = this.users.filter((user) => user.id === id)[0];
-        const indexUserToDelete = this.users.indexOf(userToDelete);
-        this.users = this.users.filter((user) => user.id !== id);
-
-        this.userService
-            .deleteUserById(id)
-            .pipe(take(1))
-            .subscribe({
-                next: (_) => {
-                    const tempLimit = this.limit;
-                    const tempPage = this.page;
-
-                    this.limit = 1;
-                    this.page = this.users.length;
-
-                    this.isLoadingMore = true;
-                    this.getUsers(true);
-
-                    this.limit = tempLimit;
-                    this.page = tempPage;
-
-                    if (userToDelete.status === 'approved') {
-                        this.userService.approvedUsersUpdated$.next(true);
-                    }
-                },
-                error: async (_) => {
-                    this.users.splice(indexUserToDelete, 0, userToDelete);
-                    await this.adminDialog.notice({
-                        tone: 'danger',
-                        icon: 'error',
-                        title: 'Could not delete user',
-                        message: `User #${indexUserToDelete + 1} could not be deleted.`,
-                        confirmText: 'Close',
-                    });
-                },
-            });
-    }
-
-    public startDeleteTimeout(index: number): void {
-        this.isDeleting = true;
-        this.activeDeletingIndex = index;
-        this.deleteTimeout = setTimeout(() => {
-            this.deleteItem(index);
-        }, 1000);
-    }
-
-    public clearDeleteTimeout(): void {
-        clearTimeout(this.deleteTimeout);
-        this.activeDeletingIndex = -1;
-        this.isDeleting = false;
-    }
-
-    public deleteItem(id: number): void {
-        this.isDeleting = false;
-        this.activeDeletingIndex = -1;
-
-        this.deleteUserByID(id);
+    private countApproved(): void {
+        this.api.getActiveUsersCount().subscribe({ next: ({ count }) => this.approved.set(count), error: () => undefined });
     }
 }

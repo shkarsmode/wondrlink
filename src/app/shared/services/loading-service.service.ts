@@ -17,4 +17,9 @@ export class LoadingService {
         await new Promise(resolve => setTimeout(resolve, 1600));
         this.loadingSubject.next(false);
     }
+
+    /** For pages that have nothing to wait for. */
+    public skip(): void {
+        this.loadingSubject.next(false);
+    }
 }

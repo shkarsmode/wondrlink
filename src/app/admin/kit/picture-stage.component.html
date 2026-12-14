@@ -1,0 +1,63 @@
+<div
+    #view
+    class="stage__view"
+    [class.is-zoomed]="zoom() > 1"
+    [class.is-sideways]="isSideways()"
+    [class.is-dragged]="isDragged()"
+    (wheel)="onWheel($event)"
+    (dblclick)="onDoubleClick($event)"
+    (pointerdown)="onDown($event)"
+    (pointermove)="onMove($event)"
+    (pointerup)="onUp($event)"
+    (pointercancel)="onUp($event)">
+    <img
+        #image
+        draggable="false"
+        [src]="src()"
+        [alt]="alt()"
+        [style.transform]="transform()"
+        [class.is-hidden]="state() !== 'ready'"
+        (load)="onLoad()"
+        (error)="state.set('failed')" />
+    @if (state() === 'loading') {
+        <span class="stage__note" role="status">Loading the picture</span>
+    } @else if (state() === 'failed') {
+        <span class="stage__note" role="alert">The picture did not load</span>
+    }
+</div>
+
+<div class="stage__tools" role="toolbar" aria-label="Picture">
+    <button class="btn is-quiet is-icon" type="button" aria-label="Smaller" title="Smaller" [disabled]="zoom() === 1" (click)="zoomBy(0.66)">
+        <adm-icon name="minus" />
+    </button>
+    <button class="btn is-quiet stage__zoom" type="button" title="The whole picture" (click)="fit()">{{ zoom() * 100 | number: '1.0-0' }}%</button>
+    <button class="btn is-quiet is-icon" type="button" aria-label="Bigger" title="Bigger" [disabled]="zoom() === 4" (click)="zoomBy(1.5)">
+        <adm-icon name="plus" />
+    </button>
+    <span class="stage__line"></span>
+    <button class="btn is-quiet is-icon" type="button" aria-label="Turn left" title="Turn left" (click)="rotate(-1)">
+        <adm-icon name="rotate-ccw" />
+    </button>
+    <button class="btn is-quiet is-icon" type="button" aria-label="Turn right" title="Turn right" (click)="rotate(1)">
+        <adm-icon name="rotate-cw" />
+    </button>
+    <button class="btn is-quiet is-icon" type="button" aria-label="Mirror left to right" title="Mirror left to right" (click)="flip('x')">
+        <adm-icon name="flip-horizontal" />
+    </button>
+    <button class="btn is-quiet is-icon" type="button" aria-label="Mirror top to bottom" title="Mirror top to bottom" (click)="flip('y')">
+        <adm-icon name="flip-vertical" />
+    </button>
+    @if (isTurned()) {
+        <button class="btn is-quiet is-icon" type="button" aria-label="As it was" title="As it was" (click)="reset()">
+            <adm-icon name="undo" />
+        </button>
+    }
+    <span class="stage__line"></span>
+    <label class="btn is-quiet is-icon" title="Put another picture">
+        <adm-icon name="upload" />
+        <input class="cdk-visually-hidden" type="file" accept="image/*" aria-label="Put another picture" (change)="onFile($event)" />
+    </label>
+    <a class="btn is-quiet is-icon" [href]="src()" target="_blank" rel="noreferrer" aria-label="Open the original" title="Open the original">
+        <adm-icon name="external-link" />
+    </a>
+</div>

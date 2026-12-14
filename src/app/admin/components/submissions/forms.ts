@@ -1,0 +1,96 @@
+import { spoken } from '../../kit/text';
+import { FormType, Submission } from '../../services/submission.service';
+
+/** The forms of wondrvoices.com. They all come as `custom`, with the name of the form among the answers. */
+export const SITE_FORMS: Readonly<Record<string, string>> = {
+    'clinic-cards': 'Cards for a clinic or group',
+    'volunteer': 'Volunteer',
+    'ambassador': 'Ambassador application',
+    'school-chapter': 'School chapter',
+    'card-station': 'Card station',
+    'sponsor': 'Card sponsor',
+    'partner': 'Partner',
+    'write-back': 'A patient wrote back',
+    'share-card': 'Card from someone under 18',
+};
+
+/** The forms the site had before December 2026. */
+export const OLD_FORMS: Readonly<Record<string, string>> = {
+    [FormType.GetInvolved]: 'Get involved',
+    [FormType.JoinSpot]: 'Join a spot',
+    [FormType.Contact]: 'Contact',
+};
+
+/** The questions in the order they are read. An answer that is not here goes last, under its own name. */
+const QUESTIONS: Readonly<Record<string, string>> = {
+    contactPerson: 'Name',
+    firstName: 'First name',
+    lastName: 'Last name',
+    fullName: 'Full name',
+    role: 'Role',
+    organizationName: 'Organization',
+    organizationType: 'Type of organization',
+    placeType: 'Type of place',
+    email: 'Email',
+    phone: 'Phone',
+    city: 'City and state',
+    address: 'Address',
+    spot: 'Spot',
+    age: 'Age group',
+    help: 'Wants to help with',
+    source: 'Heard about us from',
+    count: 'How many cards',
+    pack: 'Pack',
+    credit: 'Credit on the card',
+    color: 'Color',
+    placement: 'Where the cards should go',
+    shipTo: 'Mailing address',
+    subject: 'Subject',
+    message: 'Message',
+    consent: 'Agreed to be contacted',
+    confirm: 'Checked the card and the spelling',
+    share: 'Words may be shared anonymously',
+};
+
+const PICTURES: Readonly<Record<string, string>> = {
+    cardUrl: 'The card as the sponsor saw it',
+    logoUrl: 'Logo',
+    photoUrl: 'Photo',
+};
+
+/** What the form adds for itself: the screen shows it in other places. */
+const SERVICE = new Set(['form', 'submissionCategory', 'sourcePage', 'voiceId']);
+
+const text = (value: unknown): string => {
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (Array.isArray(value)) return value.map(text).filter(Boolean).join(', ');
+    if (value && typeof value === 'object') return JSON.stringify(value);
+    return String(value ?? '').trim();
+};
+
+export const answer = (submission: Submission, name: string): string => text(submission.data?.[name]);
+
+export function titleOf(submission: Submission): string {
+    const form = answer(submission, 'form');
+    return SITE_FORMS[form] ?? OLD_FORMS[submission.formType] ?? spoken(form || submission.formType);
+}
+
+export function personOf(submission: Submission): string {
+    const parts = [answer(submission, 'firstName'), answer(submission, 'lastName')].filter(Boolean).join(' ');
+    return answer(submission, 'contactPerson') || answer(submission, 'fullName') || parts || answer(submission, 'organizationName') || 'No name';
+}
+
+export function answersOf(submission: Submission): readonly { label: string; value: string }[] {
+    const given = Object.keys(submission.data ?? {}).filter((name) => !SERVICE.has(name) && !(name in PICTURES));
+    const known = Object.keys(QUESTIONS).filter((name) => given.includes(name));
+
+    return [...known, ...given.filter((name) => !known.includes(name))]
+        .map((name) => ({ label: QUESTIONS[name] ?? spoken(name), value: answer(submission, name) }))
+        .filter(({ value }) => value);
+}
+
+export function picturesOf(submission: Submission): readonly { label: string; url: string }[] {
+    return Object.entries(PICTURES)
+        .map(([name, label]) => ({ label, url: answer(submission, name) }))
+        .filter(({ url }) => /^https?:\/\//.test(url));
+}

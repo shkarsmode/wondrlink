@@ -1,451 +1,149 @@
-<div class="page-shell">
-    <div class="page-head">
-        <div>
-            <span class="eyebrow">Gallery Moderation</span>
-            <h1>Voices</h1>
-            <p>Review voice submissions, moderate gallery status, and open fast editing for tags, images, and linked support sources.</p>
-        </div>
-        <div class="page-head__actions">
-            <div class="page-stat">{{ total() }} total</div>
-            <button
-                class="admin-btn admin-btn--ghost"
-                [disabled]="reindexing()"
-                (click)="reindex()"
-                type="button">
-                @if (reindexing()) {
-                    Rebuilding…
-                } @else {
-                    Rebuild Suggest Index
-                }
+<section class="page">
+    <header class="page__head">
+        <h1 class="page__title">Voices</h1>
+        <div class="buttons">
+            <button class="btn is-quiet is-icon" type="button" aria-label="More for the gallery" [cdkMenuTriggerFor]="tools">
+                <adm-icon name="ellipsis" />
             </button>
         </div>
+    </header>
+
+    <div class="tools">
+        <adm-tabs [tabs]="tabs" [value]="list.query().status" [counts]="counts.all()" (chosen)="choose($event)" />
+        <adm-search [list]="list" hint="Search by name, place or words" />
     </div>
 
-    <section class="list-card">
-        <div class="list-card__header">
-            <div>
-                <h2>Voice Library</h2>
-                <span class="muted">Filter by status, search across metadata, and manage linked support-message voices in one place.</span>
-            </div>
-        </div>
-
-        <div class="list-card__toolbar">
-            <div class="toolbar">
-                <div class="tabs">
-                    @for (t of statusTabs; track t.value) {
-                        <button
-                            class="tab"
-                            [class.active]="statusFilter() === t.value"
-                            (click)="setFilter(t.value)"
-                            type="button">
-                            {{ t.label }}
-                            @if (statusFilter() === t.value && !loading()) {
-                                <span class="c-badge">{{ total() }}</span>
-                            }
-                        </button>
-                    }
-                </div>
-
-                <div class="tools">
-                    @if (loading()) {
-                        <mat-spinner></mat-spinner>
-                    }
-                    <input
-                        class="search"
-                        type="search"
-                        placeholder="Search name, email, tags, note"
-                        (input)="onInput($event)"
-                    />
-
-                    <div class="limit">
-                        <span>Per page</span>
-                        <mat-form-field appearance="outline" class="admin-select-field admin-select-field--compact limit-select">
-                            <mat-select
-                                [value]="limit()"
-                                (selectionChange)="setLimit($event.value)"
-                                panelClass="admin-select-panel">
-                                <mat-option [value]="10">10</mat-option>
-                                <mat-option [value]="20">20</mat-option>
-                                <mat-option [value]="50">50</mat-option>
-                            </mat-select>
-                        </mat-form-field>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="table-wrapper" [class.loading]="loading()">
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Created</th>
-                        <th>User</th>
-                        <th>Source</th>
-                        <th>Place / Credit</th>
-                        <th>Tags</th>
-                        <th>Image</th>
-                        <th>Status</th>
-                        <th class="actions">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (filtered().length === 0 && !loading()) {
-                        <tr>
-                            <td colspan="9" class="empty">No items</td>
-                        </tr>
-                    } @else {
-                        @for (v of filtered(); track v.id; let i = $index) {
-                            <tr>
-                                <td>#{{ v.id }}</td>
-                                <td>
-                                    <div class="mono">{{ v.createdAt | date:'yyyy-MM-dd HH:mm' }}</div>
-                                </td>
-
-                                <td>
-                                    <div class="main">{{ v.firstName || '-' }}</div>
-                                    <div class="sub mono">{{ v.email || '-' }}</div>
-                                </td>
-
-                                <td>
-                                    <div class="main">{{ sourceLabel(v) }}</div>
-                                    @if (isSupportMessageVoice(v)) {
-                                        <div class="sub mono">Message #{{ v.sourceSupportMessageId }}</div>
-                                    }
-                                    @if (hasLinkedSupportRequest(v)) {
-                                        <div class="source-links">
-                                            <a
-                                                class="source-link"
-                                                [href]="buildPublicRequestUrl(v) || undefined"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                (click)="$event.stopPropagation()">
-                                                {{ v.sourceSupportRequestId }}
-                                            </a>
-                                            <button
-                                                class="source-link link-button"
-                                                type="button"
-                                                (click)="openLinkedSupportMessage(v, $event)">
-                                                Open message
-                                            </button>
-                                        </div>
-                                    }
-                                </td>
-
-                                <td>
-                                    <div class="main">{{ v.location || '-' }}</div>
-                                    <div class="sub">{{ v.creditTo || '-' }}</div>
-                                </td>
-
-                                <td>
-                                    <div class="chips">
-                                        @for (t of (v.what || []); track t) {
-                                            <span class="chip blue">{{ t }}</span>
-                                        }
-                                        @for (t of (v.express || []); track t) {
-                                            <span class="chip green">{{ t }}</span>
-                                        }
-                                    </div>
-                                    @if (v.note) {
-                                        <div class="note" [title]="v.note">{{ v.note }}</div>
-                                    }
-                                </td>
-
-                                <td class="img-col">
-                                    @if (v.img) {
-                                        <div class="thumb-wrap">
-                                            <img
-                                                class="thumb"
-                                                [src]="v.img"
-                                                alt="image #{{ v.id }}"
-                                                (click)="openPreview(i)"
-                                            />
-                                            <button class="link" (click)="copyImg(v.img)" title="Copy URL" type="button">Copy</button>
-                                        </div>
-                                    } @else {
-                                        -
-                                    }
-                                </td>
-
-                                <td>
-                                    <span class="status" [class.pending]="v.status==='pending'"
-                                                      [class.approved]="v.status==='approved'"
-                                                      [class.rejected]="v.status==='rejected'">
-                                        {{ v.status }}
-                                    </span>
-                                </td>
-
-                                <td class="actions">
-                                    <div class="action-stack">
-                                        <div class="primary-actions">
-                                            @for (a of visibleActions(v); track a.value) {
-                                                <button
-                                                    class="admin-btn admin-btn--sm"
-                                                    [ngClass]="actionToneClass(a.class)"
-                                                    [disabled]="loading()"
-                                                    (click)="onStatusAction(v, a.value)"
-                                                    type="button">
-                                                    {{ a.label }}
-                                                </button>
-                                            }
-                                        </div>
-
-                                        <div class="secondary-actions">
-                                            <button class="admin-btn admin-btn--sm admin-btn--ghost" (click)="openEditor(v)" type="button">Edit</button>
-                                            @if (!userService.isModerator) {
-                                                <button class="admin-btn admin-btn--sm admin-btn--danger" [disabled]="loading()" (click)="onDelete(v)" type="button">
-                                                    Delete
-                                                </button>
-                                            }
-                                        </div>
-                                    </div>
-                                </td>
-                            </tr>
+    <adm-list-state [list]="list" [empty]="list.query().status === Status.Pending ? 'No cards are waiting' : 'No cards here yet'">
+        <ul class="cards">
+            @for (voice of list.items(); track voice.id) {
+                <li class="card" [class.is-done]="voice.status !== list.query().status">
+                    <button class="card__picture" type="button" [attr.aria-label]="'Open card #' + voice.id" (click)="list.open(voice.id)">
+                        <img admPicture [src]="voice.img | picture: 480" alt="" loading="lazy" />
+                    </button>
+                    <div class="card__text">
+                        <p class="card__name cut">{{ voice.firstName || 'No name' }}</p>
+                        <p class="muted cut">{{ voice.location || 'No place' }}</p>
+                        @if (voice.note) {
+                            <p class="card__note two-lines">{{ voice.note }}</p>
                         }
-                    }
-                </tbody>
-            </table>
+                    </div>
+                    <div class="card__foot">
+                        @if (voice.status !== list.query().status) {
+                            <adm-status [value]="voice.status" />
+                            <button
+                                class="btn is-quiet is-last"
+                                type="button"
+                                [disabled]="isBusy(voice)"
+                                (click)="apply(voice, { changes: {}, status: list.query().status })">
+                                Undo
+                            </button>
+                        } @else {
+                            @if (voice.status === Status.Pending) {
+                                <button
+                                    class="btn card__choice"
+                                    type="button"
+                                    [attr.aria-label]="'Approve card #' + voice.id"
+                                    [disabled]="isBusy(voice)"
+                                    (click)="apply(voice, { changes: {}, status: Status.Approved })">
+                                    <adm-icon class="sign-ok" name="check" />
+                                    <span>Approve</span>
+                                </button>
+                                <button
+                                    class="btn card__choice"
+                                    type="button"
+                                    [attr.aria-label]="'Reject card #' + voice.id"
+                                    [disabled]="isBusy(voice)"
+                                    (click)="apply(voice, { changes: {}, status: Status.Rejected })">
+                                    <adm-icon class="sign-no" name="x" />
+                                    <span>Reject</span>
+                                </button>
+                            } @else {
+                                <span class="muted number">#{{ voice.id }}</span>
+                            }
+                            <button class="btn is-quiet is-icon is-last" type="button" [cdkMenuTriggerFor]="more" [attr.aria-label]="'Actions for card #' + voice.id">
+                                <adm-icon name="ellipsis" />
+                            </button>
+                        }
+                    </div>
 
-            @if (loading()) {
-                <div class="loader">Loading...</div>
+                    <ng-template #more>
+                        <div class="menu" cdkMenu>
+                            <button class="menu__item" type="button" cdkMenuItem (cdkMenuItemTriggered)="list.open(voice.id)">
+                                <adm-icon name="pen-line" />
+                                Open and edit
+                            </button>
+                            @if (voice.status !== Status.Pending) {
+                                <button class="menu__item" type="button" cdkMenuItem (cdkMenuItemTriggered)="apply(voice, { changes: {}, status: Status.Pending })">
+                                    <adm-icon name="undo" />
+                                    Back to waiting
+                                </button>
+                            }
+                            <button class="menu__item" type="button" cdkMenuItem (cdkMenuItemTriggered)="copyPicture(voice)">
+                                <adm-icon name="copy" />
+                                Copy the link to the picture
+                            </button>
+                            @if (messageOf(voice); as message) {
+                                <a class="menu__item" cdkMenuItem routerLink="/admin/support-messages" [queryParams]="{ messageId: message }">
+                                    <adm-icon name="message-square" />
+                                    Open the message
+                                </a>
+                            }
+                            @if (voice.sourceSupportRequestId; as request) {
+                                <a class="menu__item" cdkMenuItem routerLink="/admin/support-requests" [queryParams]="{ q: request }">
+                                    <adm-icon name="heart-handshake" />
+                                    Open the request
+                                </a>
+                            }
+                            @if (voice.status === Status.Approved) {
+                                <a class="menu__item" cdkMenuItem [href]="'https://www.wondrvoices.com/voices/' + voice.id" target="_blank" rel="noreferrer">
+                                    <adm-icon name="external-link" />
+                                    Open on the site
+                                </a>
+                            }
+                            @if (!session.isModerator()) {
+                                <button class="menu__item is-danger" type="button" cdkMenuItem (cdkMenuItemTriggered)="remove(voice)">
+                                    <adm-icon name="trash" />
+                                    Delete
+                                </button>
+                            }
+                        </div>
+                    </ng-template>
+                </li>
             }
-        </div>
+        </ul>
+    </adm-list-state>
 
-        <div class="list-card__footer">
-            <div class="pager">
-                <button
-                    class="admin-btn admin-btn--muted"
-                    [disabled]="page()<=1 || loading()"
-                    (click)="prevPage()"
-                    type="button">
-                    Prev
-                </button>
-                <span class="mono">Page {{ page() }} / {{ totalPages() }}</span>
-                <button
-                    class="admin-btn admin-btn--muted"
-                    [disabled]="page()>=totalPages() || loading()"
-                    (click)="nextPage()"
-                    type="button">
-                    Next
-                </button>
-            </div>
-        </div>
-    </section>
-</div>
+    <adm-pager [list]="list" [sizes]="[12, 24, 48, 96]" />
+</section>
 
-@if (previewOpen()) {
-    <div
-        class="preview-overlay"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Image preview"
-        (click)="onOverlayBackdrop($event)"
-        (keydown)="onOverlayKeydown($event)"
-        tabindex="0">
-        <div class="preview-content" (click)="$event.stopPropagation()">
-            <button
-                class="preview-close"
-                (click)="closePreview()"
-                aria-label="Close"
-                type="button">
-                x
-            </button>
-
-            <button
-                class="nav left"
-                (click)="prevPreview()"
-                aria-label="Previous"
-                type="button">&lsaquo;</button>
-            <div class="preview-tools">
-                <button class="tool" type="button" (click)="rotateLeft()" aria-label="Rotate left">Left</button>
-                <button class="tool" type="button" (click)="rotateRight()" aria-label="Rotate right">Right</button>
-                <span class="div"></span>
-                <button class="tool" type="button" (click)="toggleFlipH()" [attr.aria-pressed]="flipH() ? 'true' : 'false'" aria-label="Flip horizontal">Flip H</button>
-                <button class="tool" type="button" (click)="toggleFlipV()" [attr.aria-pressed]="flipV() ? 'true' : 'false'" aria-label="Flip vertical">Flip V</button>
-                <span class="div"></span>
-                <button class="tool" type="button" [disabled]="zoom() <= minZoom" (click)="zoomOut()" aria-label="Zoom out">-</button>
-                <span class="zoom-readout mono">{{ zoomLabel() }}</span>
-                <button class="tool" type="button" [disabled]="zoom() >= maxZoom" (click)="zoomIn()" aria-label="Zoom in">+</button>
-                <span class="div"></span>
-                <button class="tool ghost" type="button" (click)="resetTransform()" aria-label="Reset">Reset</button>
-                <button class="tool ghost" type="button" (click)="openCurrentImage()" aria-label="Open original image">Open original</button>
-                <button class="tool primary" type="button" [disabled]="loading()" (click)="savePreviewTransform()" aria-label="Save">Save</button>
-            </div>
-
-            <div class="preview-stage" (wheel)="onPreviewWheel($event)">
-                <img
-                    class="preview-img"
-                    [src]="currentPreviewImg()"
-                    [alt]="currentPreviewAlt()"
-                    (load)="loadEnd()"
-                    [style.transform]="previewTransform()"
-                    [style.width]="previewWidth()"
-                />
-            </div>
-            <button
-                class="nav right"
-                (click)="nextPreview()"
-                aria-label="Next"
-                type="button">&rsaquo;</button>
-
-            <span
-                class="status"
-                [class.approved]="currentPreview()?.status === 'approved'"
-                [class.pending]="currentPreview()?.status === 'pending'"
-                [class.rejected]="currentPreview()?.status === 'rejected'">
-                {{ currentPreview()?.status }}
-            </span>
-            <div class="preview-meta mono">
-                #{{ currentPreview()?.id }} - {{ currentPreview()?.createdAt | date:'yyyy-MM-dd HH:mm' }} <br />
-                {{ currentPreview()?.email }}
-            </div>
-        </div>
+<ng-template #tools>
+    <div class="menu" cdkMenu>
+        <button class="menu__item" type="button" cdkMenuItem [cdkMenuItemDisabled]="isIndexing()" (cdkMenuItemTriggered)="rebuildHints()">
+            <adm-icon name="refresh-cw" />
+            Update the search hints of the gallery
+        </button>
     </div>
-}
+</ng-template>
 
-@if (editorOpen()) {
-    <div class="sheet" role="dialog" aria-modal="true" (keydown)="onSheetKey($event)" tabindex="0">
-        <div class="sheet-header">
-            <div class="title">Edit #{{ editing()?.id }}</div>
-            <div class="status-dot" [class.saving]="saving()" [class.saved]="saved()">
-                {{ saving() ? 'Saving...' : saved() ? 'Saved' : '' }}
-            </div>
-            <div class="spacer"></div>
-            @if (editing()?.status === VoiceStatus.Approved) {
-                <button class="admin-btn admin-btn--sm admin-btn--warning" (click)="quickStatus(VoiceStatus.Pending)">Pending</button>
-                <button class="admin-btn admin-btn--sm admin-btn--danger" (click)="quickStatus(VoiceStatus.Rejected)">Reject</button>
-            } @else if (editing()?.status === VoiceStatus.Pending) {
-                <button class="admin-btn admin-btn--sm admin-btn--success" (click)="quickStatus(VoiceStatus.Approved)">Approve</button>
-                <button class="admin-btn admin-btn--sm admin-btn--danger" (click)="quickStatus(VoiceStatus.Rejected)">Reject</button>
-            } @else {
-                <button class="admin-btn admin-btn--sm admin-btn--success" (click)="quickStatus(VoiceStatus.Approved)">Approve</button>
-                <button class="admin-btn admin-btn--sm admin-btn--warning" (click)="quickStatus(VoiceStatus.Pending)">Pending</button>
-            }
-            <button class="admin-btn admin-btn--sm admin-btn--ghost" (click)="closeEditor()" aria-label="Close">Close</button>
-        </div>
-
-        @if (editing() && isSupportMessageVoice(editing())) {
-            <div class="source-banner">
-                Linked to
-                @if (hasLinkedSupportRequest(editing())) {
-                    <a
-                        [href]="buildPublicRequestUrl(editing()) || undefined"
-                        target="_blank"
-                        rel="noopener noreferrer">
-                        request {{ editing()?.sourceSupportRequestId }}
-                    </a>
-                    via
-                }
-                support message #{{ editing()?.sourceSupportMessageId }}.
-                Deleting this voice will detach that support message from the gallery.
+@if (list.opened(); as open) {
+    <adm-drawer [title]="'Card #' + open.id" [wide]="true" (closed)="list.close()">
+        @if (place(); as place) {
+            <div tools class="drawer__tools">
+                <span class="muted number">{{ place }}</span>
+                <button class="btn is-quiet is-icon" type="button" aria-label="Previous card" [disabled]="index() === 0" (click)="step(-1)">
+                    <adm-icon name="chevron-left" />
+                </button>
+                <button class="btn is-quiet is-icon" type="button" aria-label="Next card" [disabled]="index() === list.items().length - 1" (click)="step(1)">
+                    <adm-icon name="chevron-right" />
+                </button>
             </div>
         }
-
-        <form class="sheet-body" [formGroup]="form" (submit)="forceSave()">
-            <div class="grid">
-                <label>
-                    <span>First name</span>
-                    <input
-                        type="text"
-                        formControlName="firstName" />
-                </label>
-
-                <label>
-                    <span>Email</span>
-                    <input
-                        type="email"
-                        formControlName="email" />
-                </label>
-
-                <label>
-                    <span>Location</span>
-                    <input
-                        #locationInput
-                        type="text"
-                        formControlName="location" />
-                </label>
-
-                <label>
-                    <span>Credit to</span>
-                    <input
-                        type="text"
-                        formControlName="creditTo" />
-                </label>
-            </div>
-
-            <div class="grid">
-                <label>
-                    <span>Latitude</span>
-                    <input
-                        type="number"
-                        step="0.000001"
-                        formControlName="lat" />
-                </label>
-
-                <label>
-                    <span>Longitude</span>
-                    <input
-                        type="number"
-                        step="0.000001"
-                        formControlName="lng" />
-                </label>
-            </div>
-
-            <label class="block">
-                <span>Note</span>
-                <textarea rows="3" formControlName="note"></textarea>
-            </label>
-
-            <div class="grid">
-                <app-chip-input
-                    formControlName="what"
-                    label="What (tags)"
-                    [options]="form.controls['what'].value ?? []"
-                    variant="blue"
-                    [delimiters]="[',',';','\n']"
-                    [allowDuplicates]="false"
-                    [maxTagLength]="32"/>
-
-                <app-chip-input
-                    formControlName="express"
-                    label="Express (tags)"
-                    [options]="form.controls['express'].value ?? []"
-                    variant="green"/>
-            </div>
-
-            <div class="img-row">
-                <img
-                    class="thumb-lg"
-                    [style.transform]="previewTransform()"
-                    [src]="form.value.img || ''"
-                    alt="" />
-                <div class="img-tools">
-                    <input type="file" (change)="onPickImg($event)" accept="image/*" />
-                    <div class="btn-row">
-                        <button class="admin-btn admin-btn--sm admin-btn--ghost" type="button" (click)="rotateRight()">Right</button>
-                        <button class="admin-btn admin-btn--sm admin-btn--ghost" type="button" (click)="rotateLeft()">Left</button>
-                        <button class="admin-btn admin-btn--sm admin-btn--ghost" type="button" (click)="toggleFlipH()">Flip H</button>
-                        <button class="admin-btn admin-btn--sm admin-btn--ghost" type="button" (click)="toggleFlipV()">Flip V</button>
-                        <button class="admin-btn admin-btn--sm admin-btn--primary" type="button" (click)="applyImgTransform()">Apply</button>
-                    </div>
-                </div>
-            </div>
-        </form>
-
-        <div class="hints" aria-label="Hotkeys">
-            <ul class="hint-list">
-                <li><kbd>Ctrl</kbd> + <kbd>S</kbd><span>- save</span></li>
-                <li><kbd>Left</kbd> / <kbd>Right</kbd><span>- previous/next entry</span></li>
-                <li><kbd>Esc</kbd><span>- close editor</span></li>
-            </ul>
-        </div>
-
-        <div class="sheet-footer">
-            <div class="mono">Created: {{ editing()?.createdAt | date:'yyyy-MM-dd HH:mm' }}</div>
-            <div class="spacer"></div>
-            <button class="admin-btn admin-btn--sm admin-btn--muted" (click)="prevFromFiltered()">Prev</button>
-            <button class="admin-btn admin-btn--sm admin-btn--muted" (click)="nextFromFiltered()">Next</button>
-            <button class="admin-btn admin-btn--sm admin-btn--primary" [disabled]="!form.dirty || saving()" (click)="forceSave()">Save</button>
-        </div>
-    </div>
+        @for (voice of [open]; track voice.id) {
+            <adm-voice-review
+                [voice]="voice"
+                [busy]="isBusy(voice)"
+                [messageId]="messageOf(voice)"
+                (decided)="apply(voice, $event)" />
+        }
+    </adm-drawer>
 }

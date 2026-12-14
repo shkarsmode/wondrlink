@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { Observable } from 'rxjs';
@@ -26,6 +27,7 @@ export class AppComponent implements OnInit {
         private flowDataService: FlowDataService,
         private countryCodesService: CountryCodesService,
         private countryPhonesData: VisitorCountryService,
+        private location: Location,
     ) {
         this.loading$ = loadingService.loading$;
     }
@@ -35,12 +37,14 @@ export class AppComponent implements OnInit {
         this.initAllFlowData();
         this.initAllCountryCodesData();
         this.listenRoutesTransition();
-        this.preloadAllBGImages();
+        // The panel and its sign-in page show none of the pictures and icons of the public site.
+        if (!/^\/(admin|login)(?=[/?]|$)/.test(this.location.path())) this.preloadAllBGImages();
     }
 
     private async listenRoutesTransition(): Promise<void> {
         this.router.events.subscribe(async event => {
-            if (event instanceof NavigationEnd) {
+            // The admin panel keeps its own place on the page.
+            if (event instanceof NavigationEnd && !event.urlAfterRedirects.startsWith('/admin')) {
                 await new Promise(resolve => setTimeout(resolve, 50));
                 this.updateHeaderNavByPage(event);
                 this.scrollToService.scrollToTop();

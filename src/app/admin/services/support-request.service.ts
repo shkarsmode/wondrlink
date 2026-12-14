@@ -43,14 +43,6 @@ export class AdminSupportRequestService {
             .pipe(map(response => ({ ...response, ...this.normalizeRequest(response) })));
     }
 
-    public approveRequest(requestId: number): Observable<{ success: boolean }> {
-        return this.http.patch<{ success: boolean }>(`${this.apiUrl}/admin/requests/${requestId}/approve`, {});
-    }
-
-    public rejectRequest(requestId: number): Observable<{ success: boolean }> {
-        return this.http.patch<{ success: boolean }>(`${this.apiUrl}/admin/requests/${requestId}/reject`, {});
-    }
-
     public updateRequest(requestId: number, data: UpdateSupportRequestDto): Observable<AdminSupportRequest> {
         return this.http
             .patch<AdminSupportRequestResponse>(`${this.apiUrl}/admin/requests/${requestId}`, data)
@@ -72,14 +64,6 @@ export class AdminSupportRequestService {
 
     public getMessage(messageId: number): Observable<AdminSupportMessage> {
         return this.http.get<AdminSupportMessage>(`${this.apiUrl}/admin/messages/${messageId}`);
-    }
-
-    public approveMessage(messageId: number): Observable<{ success: boolean }> {
-        return this.http.patch<{ success: boolean }>(`${this.apiUrl}/admin/messages/${messageId}/approve`, {});
-    }
-
-    public rejectMessage(messageId: number): Observable<{ success: boolean }> {
-        return this.http.patch<{ success: boolean }>(`${this.apiUrl}/admin/messages/${messageId}/reject`, {});
     }
 
     public updateMessage(messageId: number, data: UpdateSupportMessageDto): Observable<AdminSupportMessage> {

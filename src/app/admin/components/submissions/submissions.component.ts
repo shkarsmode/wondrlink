@@ -1,186 +1,100 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
-import { FormBuilder } from '@angular/forms';
-import { MatDialog } from '@angular/material/dialog';
-import { PageEvent } from '@angular/material/paginator';
-import { MatTableDataSource } from '@angular/material/table';
-import { Subject, debounceTime, switchMap, takeUntil, tap } from 'rxjs';
-import {
-    FormType,
-    Submission,
-    SubmissionListResponse,
-    SubmissionService,
-} from '../../services/submission.service';
-import { SubmissionJsonDialogComponent } from './submission-json-dialog/submission-json-dialog.component';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { DrawerComponent } from '../../kit/drawer.component';
+import { IconComponent } from '../../kit/icon.component';
+import { ListStateComponent } from '../../kit/list-state.component';
+import { ListQuery, PagedList, searchHere } from '../../kit/paged-list';
+import { PagerComponent } from '../../kit/pager.component';
+import { PictureDirective } from '../../kit/picture.directive';
+import { RowDirective } from '../../kit/row.directive';
+import { SearchComponent } from '../../kit/search.component';
+import { saveFile, WhenPipe } from '../../kit/text';
+import { ToastService } from '../../kit/toasts.component';
+import { FormType, Submission, SubmissionService } from '../../services/submission.service';
+import { answer, answersOf, OLD_FORMS, personOf, picturesOf, SITE_FORMS, titleOf } from './forms';
 
 @Component({
     selector: 'app-submissions',
+    standalone: true,
+    imports: [
+        CdkMenu,
+        CdkMenuItem,
+        CdkMenuTrigger,
+        DrawerComponent,
+        IconComponent,
+        ListStateComponent,
+        PagerComponent,
+        PictureDirective,
+        RouterLink,
+        RowDirective,
+        SearchComponent,
+        WhenPipe,
+    ],
     templateUrl: './submissions.component.html',
-    styleUrls: ['./submissions.component.scss'],
+    changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SubmissionsComponent implements OnInit, OnDestroy {
-    displayedColumns = ['id', 'submission', 'details', 'createdAt', 'actions'];
-    dataSource = new MatTableDataSource<Submission>([]);
-    loading = false;
+export class SubmissionsComponent {
+    private readonly api = inject(SubmissionService);
+    private readonly toasts = inject(ToastService);
 
-    page = 1;
-    limit = 20;
-    total = 0;
-    readonly pageSizeOptions = [10, 20, 50];
-    readonly formTypes = Object.values(FormType);
+    protected readonly siteForms = Object.entries(SITE_FORMS);
+    protected readonly oldForms = Object.entries(OLD_FORMS);
 
-    filterForm = this.fb.group({
-        q: [''],
-        formType: [''],
+    protected readonly list = new PagedList<Submission, { form: string }>({
+        limit: 20,
+        filters: { form: ['', ...Object.keys(SITE_FORMS), ...Object.keys(OLD_FORMS)] },
+        read: (query) => this.read(query),
     });
 
-    private destroy$ = new Subject<void>();
-    private reload$ = new Subject<void>();
+    protected readonly opened = computed(() => {
+        const submission = this.list.opened();
 
-    constructor(
-        private fb: FormBuilder,
-        private api: SubmissionService,
-        private dialog: MatDialog,
-    ) { }
+        return submission
+            ? { submission, answers: answersOf(submission), pictures: picturesOf(submission), json: JSON.stringify(submission, null, 2) }
+            : null;
+    });
 
-    ngOnInit(): void {
-        this.filterForm.valueChanges
-            .pipe(
-                debounceTime(250),
-                tap(() => {
-                    this.page = 1;
-                    this.reload$.next();
-                }),
-                takeUntil(this.destroy$),
-            )
-            .subscribe();
+    protected readonly answer = answer;
+    protected readonly personOf = personOf;
+    protected readonly titleOf = titleOf;
 
-        this.reload$
-            .pipe(
-                tap(() => (this.loading = true)),
-                switchMap(() =>
-                    this.api.getAll({
-                        page: this.page,
-                        limit: this.limit,
-                        formType: (this.filterForm.value.formType as FormType) || undefined,
-                        q: this.filterForm.value.q?.trim() || undefined,
-                    }),
-                ),
-                takeUntil(this.destroy$),
-            )
-            .subscribe({
-                next: (response: SubmissionListResponse) => {
-                    this.dataSource.data = response.items ?? [];
-                    this.total = response.total ?? 0;
-                    this.page = response.page ?? this.page;
-                    this.limit = response.limit ?? this.limit;
-                    this.loading = false;
-                },
-                error: () => {
-                    this.loading = false;
-                },
-            });
-
-        this.reload$.next();
+    /** The organization, when the row does not already begin with it. */
+    protected groupOf(submission: Submission): string {
+        const group = answer(submission, 'organizationName');
+        return group === personOf(submission) ? '' : group;
     }
 
-    ngOnDestroy(): void {
-        this.destroy$.next();
-        this.destroy$.complete();
+    protected replyTo(submission: Submission): string {
+        return `mailto:${answer(submission, 'email')}?subject=${encodeURIComponent(`WondrVoices: ${titleOf(submission)}`)}`;
     }
 
-    refresh(): void {
-        this.reload$.next();
+    protected async copyEmail(submission: Submission): Promise<void> {
+        try {
+            await navigator.clipboard.writeText(answer(submission, 'email'));
+            this.toasts.done('Email copied');
+        } catch {
+            this.toasts.failed('The browser did not allow copying');
+        }
     }
 
-    onPage(event: PageEvent): void {
-        this.page = event.pageIndex + 1;
-        this.limit = event.pageSize;
-        this.refresh();
+    protected download(submission: Submission): void {
+        saveFile(`submission_${submission.id}.json`, JSON.stringify(submission, null, 2), 'application/json');
     }
 
-    openJson(row: Submission): void {
-        this.dialog.open(SubmissionJsonDialogComponent, {
-            width: '720px',
-            data: row,
-            autoFocus: false,
-        });
-    }
+    private read(query: ListQuery<{ form: string }>) {
+        const { form, page, limit, q } = query;
 
-    copyEmail(email?: string | null): void {
-        if (!email) {
-            return;
+        // The server knows the old forms by type. A form of the new site is found by its name among the answers,
+        // which takes the search of the server, so the words of the person are looked for here.
+        if (form in SITE_FORMS) {
+            return searchHere(
+                query,
+                (asked, rows) => this.api.getAll({ page: asked, limit: rows, q: `"form": "${form}"` }),
+                (submission) => [titleOf(submission), ...answersOf(submission).map(({ value }) => value)],
+            );
         }
 
-        navigator.clipboard?.writeText(email);
-    }
-
-    exportRow(row: Submission): void {
-        const blob = new Blob([JSON.stringify(row, null, 2)], { type: 'application/json' });
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = `submission_${row.id}.json`;
-        link.click();
-        URL.revokeObjectURL(link.href);
-    }
-
-    clearFilters(): void {
-        this.filterForm.reset({ q: '', formType: '' });
-    }
-
-    getEmail(row: Submission): string | null {
-        const email = row.data?.['email'];
-        return typeof email === 'string' ? email : null;
-    }
-
-    getPrimaryName(row: Submission): string {
-        const data = row.data ?? {};
-        const value = data['firstName']
-            ?? data['contactPerson']
-            ?? data['organizationName']
-            ?? data['fullName'];
-
-        return typeof value === 'string' && value.trim() ? value : 'Unnamed submission';
-    }
-
-    getSecondaryLabel(row: Submission): string | null {
-        const organizationName = row.data?.['organizationName'];
-        if (typeof organizationName === 'string' && organizationName.trim()) {
-            return organizationName;
-        }
-
-        const submissionCategory = row.data?.['submissionCategory'];
-        if (typeof submissionCategory === 'string' && submissionCategory.trim()) {
-            return submissionCategory.replace(/_/g, ' ');
-        }
-
-        return null;
-    }
-
-    getSourcePage(row: Submission): string | null {
-        const sourcePage = row.data?.['sourcePage'];
-        return typeof sourcePage === 'string' && sourcePage.trim() ? sourcePage : null;
-    }
-
-    getCity(row: Submission): string | null {
-        const city = row.data?.['city'];
-        return typeof city === 'string' && city.trim() ? city : null;
-    }
-
-    getMessage(row: Submission): string | null {
-        const message = row.data?.['message'];
-        return typeof message === 'string' && message.trim() ? message : null;
-    }
-
-    getLogoUrl(row: Submission): string | null {
-        const logoUrl = row.data?.['logoUrl'];
-        return typeof logoUrl === 'string' && logoUrl.trim() ? logoUrl : null;
-    }
-
-    getVisibleCount(): number {
-        return this.dataSource.data.length;
-    }
-
-    asDate(iso?: string): string {
-        return iso ? new Date(iso).toLocaleString() : '';
+        return this.api.getAll({ page, limit, q, formType: (form as FormType) || undefined });
     }
 }

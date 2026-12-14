@@ -1,51 +1,39 @@
-import { Component, inject } from '@angular/core';
-import { ProjectTypeEnum } from 'src/app/shared/interfaces/project-type.enum';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { PostsService } from 'src/app/shared/services/posts.service';
+import { AvatarComponent } from '../../kit/avatar.component';
+import { IconComponent } from '../../kit/icon.component';
+import { ToastService } from '../../kit/toasts.component';
 import { ProjectService } from '../../services/project.service';
-
-interface ProjectOption {
-    type: ProjectTypeEnum;
-    title: string;
-    subtitle: string;
-    description: string;
-    logoSrc: string;
-    logoAlt: string;
-    theme: 'wondrlink' | 'wondrvoices';
-}
+import { SessionService } from '../../services/session.service';
+import { WaitingService } from '../../services/waiting.service';
+import { Workspace, WORKSPACES } from '../../workspaces';
 
 @Component({
     selector: 'app-settings',
+    standalone: true,
+    imports: [AvatarComponent, IconComponent],
     templateUrl: './settings.component.html',
-    styleUrls: ['./settings.component.scss']
+    changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SettingsComponent {
-    public ProjectType: typeof ProjectTypeEnum = ProjectTypeEnum;
-    public projectService: ProjectService = inject(ProjectService);
-    public projectOptions: ProjectOption[] = [
-        {
-            type: ProjectTypeEnum.Wondrlink,
-            title: 'wondrlink',
-            subtitle: 'Core admin workspace',
-            description: 'Best for posts, main site updates, and the default Wondrlink publishing context.',
-            logoSrc: 'assets/img/logo-large.svg',
-            logoAlt: 'Wondrlink logo',
-            theme: 'wondrlink',
-        },
-        {
-            type: ProjectTypeEnum.Wondrvoices,
-            title: 'wondrvoices',
-            subtitle: 'Voices and gallery workspace',
-            description: 'Use this when working with Wondrvoices-specific content, feeds, and publishing flows.',
-            logoSrc: 'assets/img/logo-wondrvoices.svg',
-            logoAlt: 'Wondrvoices logo',
-            theme: 'wondrvoices',
-        },
-    ];
+    private readonly waiting = inject(WaitingService);
+    private readonly toasts = inject(ToastService);
+    protected readonly project = inject(ProjectService);
+    protected readonly session = inject(SessionService);
 
-    public selectProject(project: ProjectTypeEnum): void {
-        this.projectService.change(project);
+    protected readonly workspaces = WORKSPACES;
+    protected readonly ownPosts = signal<number | null>(null);
+
+    constructor() {
+        const id = this.session.user()?.id;
+        if (id) inject(PostsService).getCountOfPostsByUserId(id).subscribe({ next: (count) => this.ownPosts.set(count), error: () => undefined });
     }
 
-    public isSelected(project: ProjectTypeEnum): boolean {
-        return this.projectService.current === project;
+    protected choose(workspace: Workspace): void {
+        if (workspace.type === this.project.current()) return;
+
+        this.project.change(workspace.type);
+        this.waiting.refresh();
+        this.toasts.done(`The panel now works with ${workspace.name}`);
     }
 }

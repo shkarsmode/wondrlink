@@ -1,0 +1,181 @@
+<form class="page is-form" novalidate [formGroup]="form" (ngSubmit)="save()">
+    <a class="page__back" routerLink="/admin/posts">
+        <adm-icon name="arrow-left" [size]="16" />
+        Posts
+    </a>
+    <header class="page__head">
+        <h1 class="page__title">{{ id ? 'Edit post' : 'New post' }}</h1>
+        @if (address(); as address) {
+            <div class="buttons">
+                <a class="btn is-quiet" [href]="address" target="_blank" rel="noreferrer">
+                    <adm-icon name="external-link" />
+                    Open on the site
+                </a>
+            </div>
+        }
+    </header>
+
+    @switch (state()) {
+        @case ('loading') {
+            <div class="panel waiting" role="status" aria-label="Loading">
+                @for (row of [1, 2, 3, 4, 5, 6]; track row) {
+                    <div class="waiting__row"></div>
+                }
+            </div>
+        }
+        @case ('gone') {
+            <div class="panel blank">
+                <p class="blank__title">There is no such post any more</p>
+                <a class="btn" routerLink="/admin/posts">All posts</a>
+            </div>
+        }
+        @case ('failed') {
+            <div class="panel blank" role="alert">
+                <adm-icon name="triangle-alert" [size]="24" />
+                <p class="blank__title">The post did not open</p>
+                <button class="btn" type="button" (click)="load()">Try again</button>
+            </div>
+        }
+        @case ('ready') {
+            <!-- A new post opens again from the server as soon as it is there. Until then nothing can be added to it. -->
+            <div class="form" [inert]="isSaving() && !post()">
+                <div class="panel form__head">
+                    <div class="panel__part fields">
+                        <label class="field is-wide">
+                            <span class="field__label">Title</span>
+                            <input class="input" type="text" autocomplete="off" formControlName="header" [class.is-wrong]="isWrong('header')" />
+                            @if (isWrong('header')) {
+                                <span class="field__error">Give the post a title</span>
+                            }
+                        </label>
+                        <div class="field is-wide">
+                            <label class="field__label" for="post-words">Words under the title</label>
+                            <textarea
+                                class="input"
+                                id="post-words"
+                                rows="3"
+                                placeholder="Appears when the text is written"
+                                formControlName="subHeader"
+                                [class.is-wrong]="isWrong('subHeader')"></textarea>
+                            @if (isWrong('subHeader')) {
+                                <span class="field__error">Write a sentence or two about the post</span>
+                            }
+                            <label class="check">
+                                <input type="checkbox" formControlName="isFromText" />
+                                <span>Take them from the beginning of the text</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel form__side">
+                    <div class="panel__part">
+                        <div class="field">
+                            <label class="field__label" for="post-picture">Picture</label>
+                            <label
+                                class="drop"
+                                [class.is-over]="isOver()"
+                                [attr.aria-busy]="isUploading()"
+                                (dragover)="$event.preventDefault(); isOver.set(true)"
+                                (dragleave)="isOver.set(false)"
+                                (drop)="drop($event)">
+                                @if (form.controls.mainPicture.valid && !isBroken()) {
+                                    <img [src]="form.controls.mainPicture.value | picture: 720" alt="" (error)="isBroken.set(true)" />
+                                }
+                                <span class="drop__words">
+                                    <adm-icon name="upload" />
+                                    {{ isUploading() ? 'Uploading' : form.controls.mainPicture.valid ? 'Replace' : 'Choose a picture or drop it here' }}
+                                </span>
+                                <input #file class="cdk-visually-hidden" type="file" accept="image/*" aria-label="Choose a picture" [disabled]="isUploading()" (change)="choose(file)" />
+                            </label>
+                            <input
+                                class="input"
+                                id="post-picture"
+                                type="url"
+                                autocomplete="off"
+                                placeholder="or paste a link to it"
+                                formControlName="mainPicture"
+                                [class.is-wrong]="isWrong('mainPicture') || isBroken()" />
+                            @if (isWrong('mainPicture')) {
+                                <span class="field__error">A post needs a picture: a file or a link that begins with https://</span>
+                            } @else if (isBroken()) {
+                                <span class="field__error">No picture opens at this link</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="panel__part fields is-narrow">
+                        <label class="field is-wide">
+                            <span class="field__label">Site</span>
+                            <select class="input" formControlName="isWondrvoices">
+                                @for (site of sites; track site.type) {
+                                    <option [ngValue]="site.type === sites[1].type">{{ site.name }}</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="field is-wide">
+                            <span class="field__label">Date</span>
+                            <input class="input" type="date" required formControlName="createdAt" [class.is-wrong]="isWrong('createdAt')" />
+                            @if (isWrong('createdAt')) {
+                                <span class="field__error">Choose a day</span>
+                            } @else if (isPlanned() && !form.controls.hidden.value) {
+                                <span class="field__hint">The post joins the list on {{ site().name }} on this day</span>
+                            }
+                        </label>
+                        @if (form.controls.isWondrvoices.value) {
+                            <label class="field is-wide">
+                                <span class="field__label">
+                                    Tag
+                                    <span class="field__hint number">{{ form.controls.tag.value.length }} of {{ longestTag }}</span>
+                                </span>
+                                <input class="input" type="text" autocomplete="off" formControlName="tag" [attr.maxlength]="longestTag" />
+                            </label>
+                        }
+                        <label class="check is-wide">
+                            <input type="checkbox" formControlName="hidden" />
+                            <span>
+                                Hidden
+                                <small>
+                                    {{
+                                        form.controls.hidden.value
+                                            ? 'The post leaves the list here too. Keep the address of this page to find it again.'
+                                            : 'Nobody sees the post in the lists of the site'
+                                    }}
+                                </small>
+                            </span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="panel form__text" [class.is-wrong]="isWrong('htmlContent')">
+                    <div class="panel__part">
+                        <div class="field">
+                            <span class="field__label">Text</span>
+                            <adm-post-text formControlName="htmlContent" />
+                            @if (isWrong('htmlContent')) {
+                                <span class="field__error">Write the text of the post</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="page__foot">
+                @if (post(); as post) {
+                    <button class="btn is-quiet is-danger" type="button" [disabled]="isSaving()" (click)="remove(post)">
+                        <adm-icon name="trash" />
+                        Delete
+                    </button>
+                }
+                <button class="btn is-primary is-last" type="submit" [disabled]="isSaving() || isUploading() || (!!post() && !form.dirty)">
+                    @if (isSaving()) {
+                        Saving
+                    } @else if (post() || form.controls.hidden.value) {
+                        Save
+                    } @else {
+                        {{ isPlanned() ? 'Plan' : 'Publish' }}
+                    }
+                </button>
+            </div>
+        }
+    }
+</form>

@@ -1,0 +1,85 @@
+<adm-picture-stage [src]="form.controls.img.value" [alt]="'Card #' + voice().id" [inert]="busy() || isUploading()" (replaced)="replace($event)" />
+
+<form class="review__form" [formGroup]="form" (ngSubmit)="save()">
+    <div class="drawer__body">
+        <div class="review__about">
+            <adm-status [value]="voice().status" />
+            <span class="muted number">{{ voice().createdAt | when: 'full' }}</span>
+            @if (messageId()) {
+                <a class="link" routerLink="/admin/support-messages" [queryParams]="{ messageId: messageId() }">From a support message</a>
+            }
+            @if (voice().sourceSupportRequestId; as request) {
+                <a class="link" routerLink="/admin/support-requests" [queryParams]="{ q: request }">Request {{ request }}</a>
+            }
+        </div>
+
+        <div class="fields">
+            <label class="field">
+                <span class="field__label">First name</span>
+                <input class="input" type="text" autocomplete="off" formControlName="firstName" />
+            </label>
+            <label class="field">
+                <span class="field__label">Email</span>
+                <input
+                    class="input"
+                    type="email"
+                    autocomplete="off"
+                    formControlName="email"
+                    [class.is-wrong]="form.controls.email.invalid && form.controls.email.touched" />
+                @if (form.controls.email.invalid && form.controls.email.touched) {
+                    <span class="field__error">Not an email address</span>
+                }
+            </label>
+            <div class="field is-wide">
+                <label class="field__label" for="voice-place">Place</label>
+                <input class="input" id="voice-place" type="text" formControlName="location" admPlaces (placed)="place($event)" />
+            </div>
+            <label class="field is-wide">
+                <span class="field__label">Point on the map</span>
+                <input
+                    class="input"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="Not on the map"
+                    formControlName="point"
+                    [class.is-wrong]="form.controls.point.invalid && form.controls.point.touched" />
+                @if (form.controls.point.invalid && form.controls.point.touched) {
+                    <span class="field__error">Latitude and longitude, like 33.4672, -117.6981</span>
+                } @else {
+                    <span class="field__hint">Comes with a place chosen from the list. Clear it to take the card off the map</span>
+                }
+            </label>
+            <label class="field is-wide">
+                <span class="field__label">Credit to</span>
+                <input class="input" type="text" autocomplete="off" formControlName="creditTo" placeholder="School, group or place" />
+            </label>
+            <label class="field is-wide">
+                <span class="field__label">Note</span>
+                <textarea class="input" rows="4" formControlName="note"></textarea>
+            </label>
+            <div class="field is-wide">
+                <span class="field__label">What it is</span>
+                <adm-tags-input formControlName="what" label="What it is" />
+            </div>
+            <div class="field is-wide">
+                <span class="field__label">What it expresses</span>
+                <adm-tags-input formControlName="express" label="What it expresses" />
+            </div>
+        </div>
+    </div>
+
+    <div class="drawer__foot">
+        <button class="btn" type="submit" title="Ctrl + S" [disabled]="!isChanged() || busy() || isUploading()">Save</button>
+        <div class="buttons is-last">
+            @if (voice().status !== Status.Pending) {
+                <button class="btn" type="button" [disabled]="busy() || isUploading()" (click)="save(Status.Pending)">Back to waiting</button>
+            }
+            @if (voice().status !== Status.Rejected) {
+                <button class="btn is-danger" type="button" title="R" [disabled]="busy() || isUploading()" (click)="save(Status.Rejected)">Reject</button>
+            }
+            @if (voice().status !== Status.Approved) {
+                <button class="btn is-primary" type="button" title="A" [disabled]="busy() || isUploading()" (click)="save(Status.Approved)">Approve</button>
+            }
+        </div>
+    </div>
+</form>

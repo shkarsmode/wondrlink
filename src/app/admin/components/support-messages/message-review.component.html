@@ -1,0 +1,101 @@
+@if (message().mediaUrl) {
+    @if (message().type === Type.VIDEO) {
+        <div class="stage">
+            <div class="stage__view">
+                <video controls playsinline preload="metadata" [src]="message().mediaUrl" [poster]="message().thumbnailUrl || ''"></video>
+            </div>
+        </div>
+    } @else {
+        <adm-picture-stage [src]="form.controls.mediaUrl.value" [alt]="'Message #' + message().id" [inert]="busy() || isUploading()" (replaced)="replace($event)" />
+    }
+}
+
+<form class="review__form" [formGroup]="form" (ngSubmit)="save()">
+    <div class="drawer__body">
+        <div class="review__about">
+            <adm-status [value]="message().status" />
+            <span class="muted number">{{ message().createdAt | when: 'full' }}</span>
+            @if (message().likes; as likes) {
+                <span class="muted number">{{ likes === 1 ? '1 like' : likes + ' likes' }}</span>
+            }
+            @if (message().requestId; as request) {
+                <a class="link" routerLink="/admin/support-requests" [queryParams]="{ q: request }">Request {{ request }}</a>
+            }
+        </div>
+
+        <div class="fields">
+            <label class="field is-wide">
+                <span class="field__label">Message</span>
+                <textarea class="input is-tall" rows="7" formControlName="message"></textarea>
+            </label>
+            <label class="field">
+                <span class="field__label">From</span>
+                <input class="input" type="text" autocomplete="off" formControlName="fromName" />
+            </label>
+            <label class="field">
+                <span class="field__label">Email</span>
+                <input
+                    class="input"
+                    type="email"
+                    autocomplete="off"
+                    formControlName="email"
+                    [class.is-wrong]="form.controls.email.invalid && form.controls.email.touched" />
+                @if (form.controls.email.invalid && form.controls.email.touched) {
+                    <span class="field__error">Not an email address</span>
+                }
+            </label>
+            <label class="field">
+                <span class="field__label">Place</span>
+                <input class="input" type="text" autocomplete="off" formControlName="location" />
+            </label>
+            <label class="field">
+                <span class="field__label">City</span>
+                <input class="input" type="text" autocomplete="off" formControlName="city" />
+            </label>
+            <label class="field is-wide">
+                <span class="field__label">Organization</span>
+                <input class="input" type="text" autocomplete="off" formControlName="organization" />
+            </label>
+            <div class="field is-wide">
+                <span class="field__label">Tags</span>
+                <adm-tags-input formControlName="tags" label="Tags" />
+            </div>
+            <label class="check is-wide">
+                <input type="checkbox" formControlName="anonymous" />
+                <span>Anonymous<small>The name is not shown next to the message</small></span>
+            </label>
+            <label class="check is-wide" [class.is-off]="!canJoinGallery()">
+                <input type="checkbox" formControlName="isGeneric" />
+                <span>
+                    Show the picture in the gallery
+                    <small>
+                        @if (!canJoinGallery()) {
+                            Only a message with a picture can join the gallery
+                        } @else if (message().genericVoiceId) {
+                            It is there as <a class="link" routerLink="/admin/voices" [queryParams]="{ open: message().genericVoiceId }">card #{{ message().genericVoiceId }}</a>
+                        } @else if (message().status === Status.APPROVED) {
+                            It joins the gallery as soon as you save
+                        } @else {
+                            It joins the gallery when the message is approved
+                        }
+                    </small>
+                </span>
+            </label>
+        </div>
+    </div>
+
+    <div class="drawer__foot">
+        <button class="btn" type="submit" [disabled]="!isChanged() || busy() || isUploading()">Save</button>
+        <div class="buttons is-last">
+            @if (message().status !== Status.PENDING_APPROVAL) {
+                <button class="btn" type="button" [disabled]="busy() || isUploading()" (click)="save(Status.PENDING_APPROVAL)">Back to waiting</button>
+            }
+            @if (message().status !== Status.REJECTED) {
+                <button class="btn is-danger" type="button" [disabled]="busy() || isUploading()" (click)="save(Status.REJECTED)">Reject</button>
+            }
+            @if (message().status !== Status.APPROVED) {
+                <button class="btn is-primary" type="button" [disabled]="busy() || isUploading()" (click)="save(Status.APPROVED)">Approve</button>
+            }
+        </div>
+    </div>
+</form>

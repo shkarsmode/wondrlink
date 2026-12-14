@@ -1,104 +1,80 @@
-<div class="page-shell">
-    <div class="page-head">
-        <div>
-            <span class="eyebrow">Content Library</span>
-            <h1>Posts Database</h1>
-            <p>Review published stories, check visibility, and move quickly into editing.</p>
+<section class="page">
+    <header class="page__head">
+        <h1 class="page__title">Posts</h1>
+        <div class="buttons">
+            <a class="btn is-primary" routerLink="/admin/new-post">
+                <adm-icon name="plus" />
+                New post
+            </a>
         </div>
-        <div class="page-stat">{{ posts.length || 0 }} loaded</div>
+    </header>
+
+    <div class="tools">
+        <adm-search [list]="list" hint="Search posts" />
     </div>
 
-    <section class="list-card">
-        <div class="list-card__header">
-            <div>
-                <h2>Latest posts</h2>
-                <span class="muted">Newest content entries for the current project workspace.</span>
-            </div>
-        </div>
-
-        <div class="table-shell">
-            <table class="admin-table">
+    <div class="panel is-flush">
+        <adm-list-state [list]="list" empty="No posts yet">
+            <table class="table">
                 <thead>
                     <tr>
-                        <th>No.</th>
-                        <th>Post name</th>
-                        <th>Created</th>
+                        <th>Post</th>
+                        <th>State</th>
+                        <th>Date</th>
                         <th>Author</th>
-                        <th>Visibility</th>
-                        <th>Actions</th>
+                        <th><span class="cdk-visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
-
                 <tbody>
-                    <ng-template [ngIf]="!isLoading">
-                        @for (post of posts; let i = $index; track post.id) {
-                            <tr>
-                                <td data-label="No.">{{ i + 1 }}</td>
-                                <td data-label="Post name" [matTooltip]="post.header" matTooltipShowDelay="300">
-                                    <div class="main-cell">{{ post.header }}</div>
-                                </td>
-                                <td data-label="Created" class="creation-date">
-                                    {{ post.createdAt | date:'MMM dd, yyyy HH:mm' }}
-                                </td>
-                                <td data-label="Author">
-                                    @if (post.user) {
-                                        {{ post.user.firstName }} {{ post.user.lastName }}
-                                    } @else {
-                                        —
-                                    }
-                                </td>
-                                <td data-label="Visibility">
-                                    <span class="visibility-badge" [class.hidden]="post.hidden">
-                                        <mat-icon
-                                            [fontIcon]="post.hidden ? 'visibility_off' : 'visibility'"
-                                            aria-hidden="false"
-                                            aria-label="Visibility">
-                                        </mat-icon>
-                                        {{ post.hidden ? 'Hidden' : 'Visible' }}
+                    @for (post of list.items(); track post.id) {
+                        <tr (admRow)="edit(post)">
+                            <td class="on-left">
+                                <div class="with-thumb">
+                                    <span class="thumb">
+                                        @if (post.mainPicture) {
+                                            <img admPicture [src]="post.mainPicture | picture: 160" alt="" loading="lazy" />
+                                        } @else {
+                                            <adm-icon name="image" />
+                                        }
                                     </span>
-                                </td>
-                                <td data-label="Actions" class="actions-cell">
-                                    <div class="action-row">
-                                        <button mat-stroked-button routerLink="/admin/edit-post/{{ post.id }}">
+                                    <div>
+                                        <a class="cell-title" [routerLink]="['/admin/edit-post', post.id]">{{ post.header }}</a>
+                                        @if (post.tag) {
+                                            <span class="muted">{{ post.tag }}</span>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="on-left"><adm-status [value]="stateOf(post)" /></td>
+                            <td class="cell-number on-right">{{ post.createdAt | when }}</td>
+                            <td class="on-computer cell-person">{{ post.user ? nameOf(post.user) : '' }}</td>
+                            <td class="cell-tools on-right is-first">
+                                <button class="btn is-quiet is-icon" type="button" [cdkMenuTriggerFor]="more" [attr.aria-label]="'Actions for ' + post.header">
+                                    <adm-icon name="ellipsis" />
+                                </button>
+                                <ng-template #more>
+                                    <div class="menu" cdkMenu>
+                                        <a class="menu__item" cdkMenuItem [routerLink]="['/admin/edit-post', post.id]">
+                                            <adm-icon name="pen-line" />
                                             Edit
-                                        </button>
-                                        <button
-                                            (mousedown)="startDeleteTimeout(post.id!)"
-                                            (mouseup)="clearDeleteTimeout()"
-                                            (mouseout)="clearDeleteTimeout()"
-                                            [class.deleting]="isDeleting && activeDeletingIndex === post.id!"
-                                            mat-fab
-                                            color="warn"
-                                            matTooltip="Press to delete"
-                                            matTooltipShowDelay="300">
-                                            <span class="material-symbols-outlined">delete</span>
+                                        </a>
+                                        <a class="menu__item" cdkMenuItem [href]="linkOf(post)" target="_blank" rel="noreferrer">
+                                            <adm-icon name="external-link" />
+                                            Open on the site
+                                        </a>
+                                        <button class="menu__item is-danger" type="button" cdkMenuItem (cdkMenuItemTriggered)="remove(post)">
+                                            <adm-icon name="trash" />
+                                            Delete
                                         </button>
                                     </div>
-                                </td>
-                            </tr>
-                        }
-                    </ng-template>
-
-                    <ng-template [ngIf]="isLoading || isLoadingMore">
-                        @for (i of [1, 2, 3, 4, 5, 6, 7]; track i) {
-                            <tr class="loading">
-                                @for (tdClass of ['', '', 'creation-date', '', '', '']; track tdClass) {
-                                    <td [class]="tdClass"></td>
-                                }
-                            </tr>
-                        }
-                    </ng-template>
+                                </ng-template>
+                            </td>
+                        </tr>
+                    }
                 </tbody>
             </table>
-        </div>
-    </section>
-
-    <div class="wrap-button-more">
-        <button
-            mat-raised-button
-            (click)="onButtonMoreClick()"
-            *ngIf="pagesCount !== page + 1 && posts?.length">
-            Show more
-        </button>
+        </adm-list-state>
     </div>
-</div>
+
+    <adm-pager [list]="list" />
+</section>

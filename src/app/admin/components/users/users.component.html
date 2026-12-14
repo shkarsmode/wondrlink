@@ -1,116 +1,83 @@
-<div class="page-shell">
-    <div class="page-head">
-        <div>
-            <span class="eyebrow">People Directory</span>
-            <h1>Users Database</h1>
-            <p>Browse member accounts, review status, and open detailed user editing without the layout collapsing.</p>
-        </div>
-        <div class="page-stat">{{ users.length || 0 }} loaded</div>
+<section class="page">
+    <header class="page__head">
+        <h1 class="page__title">Users</h1>
+        @if (approved() !== null) {
+            <span class="page__note number">{{ approved() }} approved</span>
+        }
+    </header>
+
+    <div class="tools">
+        <adm-search [list]="list" hint="Search by name, email or place" />
+        <select #type class="input" aria-label="Type" (change)="list.set({ type: type.value })">
+            @for (option of types; track option.value) {
+                <option [value]="option.value" [selected]="option.value === list.query().type">{{ option.label }}</option>
+            }
+        </select>
     </div>
 
-    <section class="list-card">
-        <div class="list-card__header">
-            <div>
-                <h2>Latest users</h2>
-                <span class="muted">Filtered by account type when needed.</span>
-            </div>
-
-            <mat-form-field
-                class="admin-select-field"
-                matTooltip="Choice will be remembered"
-                matTooltipShowDelay="400"
-                matTooltipPosition="above">
-                <mat-label>Sort by</mat-label>
-                <mat-select
-                    [disabled]="isLoading"
-                    (selectionChange)="onSelectionChange()"
-                    [(value)]="sortBy"
-                    panelClass="admin-select-panel">
-                    <mat-option value="all">All</mat-option>
-                    <mat-option [value]="userTypeEnum.Patient">{{ userTypeEnum.Patient }}</mat-option>
-                    <mat-option [value]="userTypeEnum.Industry">{{ userTypeEnum.Industry }}</mat-option>
-                    <mat-option [value]="userTypeEnum.Physician">{{ userTypeEnum.Physician }}</mat-option>
-                </mat-select>
-            </mat-form-field>
-        </div>
-
-        <div class="table-shell">
-            <table class="admin-table">
+    <div class="panel is-flush">
+        <adm-list-state [list]="list" empty="No users of this type">
+            <table class="table">
                 <thead>
                     <tr>
-                        <th>No.</th>
-                        <th>User name</th>
-                        <th>Email</th>
+                        <th>Name</th>
                         <th>Type</th>
-                        <th>Role</th>
                         <th>Status</th>
                         <th>Updated</th>
-                        <th>Actions</th>
+                        <th><span class="cdk-visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
-
                 <tbody>
-                    <ng-template [ngIf]="!isLoading">
-                        @for (user of users; track user.id) {
-                            <tr>
-                                <td data-label="No.">{{ $index + 1 }}</td>
-                                <td data-label="User name" class="user-name">{{ user.firstName }} {{ user.lastName }}</td>
-                                <td data-label="Email" class="email">{{ user.email }}</td>
-                                <td data-label="Type" class="type">{{ user.type ? user.type : 'Common' }}</td>
-                                <td data-label="Role" class="role">
-                                    @if (userService.moderators.includes(user.email)) {
-                                        MODERATOR
-                                    } @else {
-                                        {{ user.role }}
-                                    }
-                                </td>
-                                <td data-label="Status">
-                                    <span class="status-pill">{{ user.status }}</span>
-                                </td>
-                                <td data-label="Updated">{{ user.updatedAt | date: 'MMM d, y h:mm a' }}</td>
-                                <td data-label="Actions" class="actions-cell">
-                                    <div class="action-row">
-                                        <button
-                                            routerLink="/admin/edit-user/{{ user.id }}"
-                                            mat-stroked-button
-                                            matTooltip="Show more / Edit"
-                                            matTooltipShowDelay="300">
-                                            Show more
-                                        </button>
-                                        <button
-                                            (mousedown)="startDeleteTimeout(user.id!)"
-                                            [ngClass]="{ 'deleting': isDeleting && activeDeletingIndex === user.id! }"
-                                            (mouseout)="clearDeleteTimeout()"
-                                            (mouseup)="clearDeleteTimeout()"
-                                            color="warn"
-                                            mat-fab
-                                            matTooltip="Press to delete"
-                                            matTooltipShowDelay="300">
-                                            <span class="material-symbols-outlined">delete</span>
+                    @for (user of list.items(); track user.id) {
+                        <tr (admRow)="open(user)">
+                            <td class="on-left">
+                                <div class="with-thumb">
+                                    <adm-avatar [name]="nameOf(user)" [picture]="user.avatar" />
+                                    <div>
+                                        <a class="cell-title" [routerLink]="['/admin/edit-user', user.id]">{{ nameOf(user) }}</a>
+                                        <span class="muted">{{ user.email }}</span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="on-left">
+                                {{ user.type && user.type !== 'none' ? user.type : 'No type' }}
+                                @if (roleOf(user); as role) {
+                                    <span class="tag">{{ role }}</span>
+                                }
+                            </td>
+                            <td class="on-right">
+                                @if (user.status) {
+                                    <adm-status [value]="user.status" />
+                                }
+                            </td>
+                            <td class="cell-number on-computer">{{ user.updatedAt | when }}</td>
+                            <td class="cell-tools on-right is-first">
+                                <button class="btn is-quiet is-icon" type="button" [cdkMenuTriggerFor]="more" [attr.aria-label]="'Actions for ' + nameOf(user)">
+                                    <adm-icon name="ellipsis" />
+                                </button>
+                                <ng-template #more>
+                                    <div class="menu" cdkMenu>
+                                        <a class="menu__item" cdkMenuItem [routerLink]="['/admin/edit-user', user.id]">
+                                            <adm-icon name="eye" />
+                                            Open
+                                        </a>
+                                        <a class="menu__item" cdkMenuItem [href]="'mailto:' + user.email">
+                                            <adm-icon name="mail" />
+                                            Write an email
+                                        </a>
+                                        <button class="menu__item is-danger" type="button" cdkMenuItem (cdkMenuItemTriggered)="remove(user)">
+                                            <adm-icon name="trash" />
+                                            Delete
                                         </button>
                                     </div>
-                                </td>
-                            </tr>
-                        }
-                    </ng-template>
-
-                    <ng-template [ngIf]="isLoading || isLoadingMore">
-                        @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
-                            <tr class="loading">
-                                @for (tdClass of ['', 'user-name', 'email', 'type', 'role', '', '', '']; track tdClass) {
-                                    <td [class]="tdClass"></td>
-                                }
-                            </tr>
-                        }
-                    </ng-template>
+                                </ng-template>
+                            </td>
+                        </tr>
+                    }
                 </tbody>
             </table>
-        </div>
-    </section>
-
-    <div class="wrap-button-more">
-        @if (users && pagesCount !== page + 1 && users.length && !isLoading) {
-            <button mat-raised-button (click)="onButtonMoreClick()">Show more</button>
-        }
+        </adm-list-state>
     </div>
-</div>
+
+    <adm-pager [list]="list" />
+</section>

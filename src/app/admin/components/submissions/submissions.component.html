@@ -1,131 +1,147 @@
-<div class="page-shell">
-    <div class="page-head">
-        <div>
-            <span class="eyebrow">Inbound Forms</span>
-            <h1>Submissions</h1>
-            <p>Review partner inquiries and other inbound forms with cleaner previews, search, and real pagination.</p>
-        </div>
-        <button mat-stroked-button color="primary" type="button" (click)="refresh()">Refresh</button>
+<section class="page">
+    <header class="page__head">
+        <h1 class="page__title">Submissions</h1>
+    </header>
+
+    <div class="tools">
+        <adm-search [list]="list" hint="Search in the answers" />
+        <select #form class="input" aria-label="Form" (change)="list.set({ form: form.value })">
+            <option value="" [selected]="!list.query().form">All forms</option>
+            @for (option of siteForms; track option[0]) {
+                <option [value]="option[0]" [selected]="option[0] === list.query().form">{{ option[1] }}</option>
+            }
+            <optgroup label="Before December 2026">
+                @for (option of oldForms; track option[0]) {
+                    <option [value]="option[0]" [selected]="option[0] === list.query().form">{{ option[1] }}</option>
+                }
+            </optgroup>
+        </select>
     </div>
 
-    <section class="filters-card">
-        <div class="filters-card__search">
-            <span class="material-symbols-outlined" aria-hidden="true">search</span>
-            <input
-                type="search"
-                [formControl]="filterForm.controls.q"
-                placeholder="Search name, organization, email, source page, or message" />
-        </div>
+    <div class="panel is-flush">
+        <adm-list-state [list]="list" empty="No answers to this form yet">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>From</th>
+                        <th>Form</th>
+                        <th>Message</th>
+                        <th>Date</th>
+                        <th><span class="cdk-visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (item of list.items(); track item.id) {
+                        <tr (admRow)="list.open(item.id!)">
+                            <td class="on-left">
+                                <button class="cell-title" type="button" (click)="list.open(item.id!)">{{ personOf(item) }}</button>
+                                <span class="muted">{{ groupOf(item) || answer(item, 'email') }}</span>
+                            </td>
+                            <td class="on-left">{{ titleOf(item) }}</td>
+                            <td class="is-words">
+                                @if (answer(item, 'message'); as message) {
+                                    <span class="two-lines muted">{{ message }}</span>
+                                }
+                            </td>
+                            <td class="cell-number on-right">{{ item.createdAt | when }}</td>
+                            <td class="cell-tools on-right is-first">
+                                <button class="btn is-quiet is-icon" type="button" [cdkMenuTriggerFor]="more" [attr.aria-label]="'Actions for ' + personOf(item)">
+                                    <adm-icon name="ellipsis" />
+                                </button>
+                                <ng-template #more>
+                                    <div class="menu" cdkMenu>
+                                        <button class="menu__item" type="button" cdkMenuItem (cdkMenuItemTriggered)="list.open(item.id!)">
+                                            <adm-icon name="eye" />
+                                            Open
+                                        </button>
+                                        @if (answer(item, 'email')) {
+                                            <a class="menu__item" cdkMenuItem [href]="replyTo(item)">
+                                                <adm-icon name="mail" />
+                                                Reply
+                                            </a>
+                                            <button class="menu__item" type="button" cdkMenuItem (cdkMenuItemTriggered)="copyEmail(item)">
+                                                <adm-icon name="copy" />
+                                                Copy the email
+                                            </button>
+                                        }
+                                        <button class="menu__item" type="button" cdkMenuItem (cdkMenuItemTriggered)="download(item)">
+                                            <adm-icon name="download" />
+                                            Save as a file
+                                        </button>
+                                    </div>
+                                </ng-template>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </adm-list-state>
+    </div>
 
-        <mat-form-field appearance="outline">
-            <mat-label>Form type</mat-label>
-            <mat-select [formControl]="filterForm.controls.formType">
-                <mat-option value="">All form types</mat-option>
-                <mat-option *ngFor="let type of formTypes" [value]="type">{{ type }}</mat-option>
-            </mat-select>
-        </mat-form-field>
+    <adm-pager [list]="list" />
+</section>
 
-        <button mat-button type="button" (click)="clearFilters()">Clear filters</button>
-    </section>
+@if (opened(); as open) {
+    <adm-drawer [title]="titleOf(open.submission)" (closed)="list.close()">
+        <div class="drawer__body">
+            <div class="drawer__part">
+                <dl class="facts">
+                    @for (fact of open.answers; track fact.label) {
+                        <dt>{{ fact.label }}</dt>
+                        <dd>{{ fact.value }}</dd>
+                    }
+                    @if (answer(open.submission, 'voiceId'); as card) {
+                        <dt>Card</dt>
+                        <dd><a class="link" routerLink="/admin/voices" [queryParams]="{ open: card }">Open card #{{ card }}</a></dd>
+                    }
+                </dl>
+            </div>
 
-    <section class="list-card">
-        <div class="list-card__header">
-            <div>
-                <h2>Latest submissions</h2>
-                <span class="muted">Most recent forms first. Open any row for the full JSON payload.</span>
+            @if (open.pictures.length) {
+                <div class="drawer__part pictures">
+                    @for (picture of open.pictures; track picture.url) {
+                        <figure>
+                            <a [href]="picture.url" target="_blank" rel="noreferrer" [attr.aria-label]="picture.label + ', open the original'">
+                                <img admPicture [src]="picture.url" alt="" loading="lazy" />
+                            </a>
+                            <figcaption>{{ picture.label }}</figcaption>
+                        </figure>
+                    }
+                </div>
+            }
+
+            <div class="drawer__part">
+                <dl class="facts">
+                    <dt>Received</dt>
+                    <dd class="number">{{ open.submission.createdAt | when: 'full' }}</dd>
+                    @if (answer(open.submission, 'sourcePage'); as page) {
+                        <dt>Page</dt>
+                        <dd>{{ page }}</dd>
+                    }
+                    <dt>Number</dt>
+                    <dd class="number">{{ open.submission.id }}</dd>
+                </dl>
+                <details class="raw">
+                    <summary>Raw data</summary>
+                    <pre>{{ open.json }}</pre>
+                </details>
             </div>
         </div>
-
-        <div class="loading-state" *ngIf="loading">
-            <mat-spinner diameter="36"></mat-spinner>
-            <p>Loading submissions…</p>
+        <div foot class="drawer__foot">
+            @if (answer(open.submission, 'email')) {
+                <a class="btn is-primary" [href]="replyTo(open.submission)">
+                    <adm-icon name="mail" />
+                    Reply
+                </a>
+                <button class="btn" type="button" (click)="copyEmail(open.submission)">
+                    <adm-icon name="copy" />
+                    Copy the email
+                </button>
+            }
+            <button class="btn is-quiet is-last" type="button" (click)="download(open.submission)">
+                <adm-icon name="download" />
+                Save as a file
+            </button>
         </div>
-
-        <div class="empty-state" *ngIf="!loading && !dataSource.data.length">
-            <span class="material-symbols-outlined" aria-hidden="true">inbox</span>
-            <h3>No submissions found</h3>
-            <p>Try changing the search text or resetting the form-type filter.</p>
-        </div>
-
-        <div class="table-shell" *ngIf="!loading && dataSource.data.length">
-            <table mat-table [dataSource]="dataSource" class="submissions-table">
-                <ng-container matColumnDef="id">
-                    <th mat-header-cell *matHeaderCellDef>ID</th>
-                    <td mat-cell *matCellDef="let row" [attr.data-label]="'ID'">
-                        <span class="mono">#{{ row.id }}</span>
-                    </td>
-                </ng-container>
-
-                <ng-container matColumnDef="submission">
-                    <th mat-header-cell *matHeaderCellDef>Submission</th>
-                    <td mat-cell *matCellDef="let row" [attr.data-label]="'Submission'">
-                        <div class="submission-main">
-                            <div class="submission-main__header">
-                                <span class="form-pill">{{ row.formType }}</span>
-                                <span class="source-pill" *ngIf="getSourcePage(row)">/{{ getSourcePage(row) }}</span>
-                            </div>
-                            <strong>{{ getPrimaryName(row) }}</strong>
-                            <span *ngIf="getSecondaryLabel(row)">{{ getSecondaryLabel(row) }}</span>
-                            <a *ngIf="getEmail(row) as email" class="submission-link" [href]="'mailto:' + email">{{ email }}</a>
-                        </div>
-                    </td>
-                </ng-container>
-
-                <ng-container matColumnDef="details">
-                    <th mat-header-cell *matHeaderCellDef>Details</th>
-                    <td mat-cell *matCellDef="let row" [attr.data-label]="'Details'">
-                        <div class="details-grid">
-                            <div class="detail-chip" *ngIf="getCity(row)">
-                                <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
-                                <span>{{ getCity(row) }}</span>
-                            </div>
-                            <div class="detail-chip" *ngIf="getMessage(row) as message">
-                                <span class="material-symbols-outlined" aria-hidden="true">chat</span>
-                                <span>{{ message }}</span>
-                            </div>
-                            <a
-                                class="logo-thumb"
-                                *ngIf="getLogoUrl(row) as logo"
-                                [href]="logo"
-                                target="_blank"
-                                rel="noopener"
-                                [attr.aria-label]="'Open logo for submission ' + row.id">
-                                <img [src]="logo" alt="" />
-                            </a>
-                        </div>
-                    </td>
-                </ng-container>
-
-                <ng-container matColumnDef="createdAt">
-                    <th mat-header-cell *matHeaderCellDef>Created</th>
-                    <td mat-cell *matCellDef="let row" [attr.data-label]="'Created'">
-                        {{ asDate(row.createdAt) }}
-                    </td>
-                </ng-container>
-
-                <ng-container matColumnDef="actions">
-                    <th mat-header-cell *matHeaderCellDef>Actions</th>
-                    <td mat-cell *matCellDef="let row" [attr.data-label]="'Actions'">
-                        <div class="action-stack">
-                            <button mat-stroked-button color="primary" type="button" (click)="openJson(row)">Open</button>
-                            <button mat-button type="button" (click)="copyEmail(getEmail(row))" [disabled]="!getEmail(row)">Copy email</button>
-                            <button mat-button type="button" (click)="exportRow(row)">Export</button>
-                        </div>
-                    </td>
-                </ng-container>
-
-                <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-                <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-            </table>
-        </div>
-
-        <mat-paginator
-            *ngIf="!loading && total > limit"
-            [length]="total"
-            [pageIndex]="page - 1"
-            [pageSize]="limit"
-            [pageSizeOptions]="pageSizeOptions"
-            (page)="onPage($event)">
-        </mat-paginator>
-    </section>
-</div>
+    </adm-drawer>
+}

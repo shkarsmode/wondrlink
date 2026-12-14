@@ -29,7 +29,7 @@ export class AuthGuard {
         
         if (!this.authService.isAdmin) {
             this.router.navigate(['/login'], {
-                queryParams: { returnUrl: 'not-authenticated' },
+                queryParams: { returnUrl: state.url },
             });
             return false;
         }
@@ -40,7 +40,7 @@ export class AuthGuard {
                     // this.errorNotificationService.show(401);
                     
                     this.router.navigate(['/login'], {
-                        queryParams: { returnUrl: 'not-authenticated' },
+                        queryParams: { returnUrl: state.url },
                     });
                 }
             })

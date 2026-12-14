@@ -27,6 +27,10 @@ export interface IVoice {
 
     consent: boolean;
 
+    /** The pin on the map. Cards without it are in the gallery only. */
+    lat?: number | null;
+    lng?: number | null;
+
     sourceType?: VoiceSourceType | null;
     sourceSupportMessageId?: number | null;
     sourceSupportRequestId?: string | null;

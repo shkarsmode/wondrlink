@@ -1,0 +1,127 @@
+@if (!isEditing()) {
+    <div class="review__form">
+        <div class="drawer__body">
+            <div class="review__about">
+                <adm-status [value]="request().status === Status.PENDING ? 'unconfirmed' : request().status" />
+                <span class="muted number">{{ request().createdAt | when: 'full' }}</span>
+                @if (request().email; as email) {
+                    <a class="link" [href]="'mailto:' + email">{{ email }}</a>
+                }
+                <span class="muted">{{ request().verifiedAt ? 'Email confirmed' : 'Email not confirmed' }}</span>
+                <a class="link" routerLink="/admin/support-messages" [queryParams]="{ q: request().requestId }">
+                    {{ request().supportCount === 1 ? '1 message' : request().supportCount + ' messages' }}
+                </a>
+            </div>
+
+            @for (group of facts(); track group.title) {
+                <div class="drawer__part">
+                    <h3 class="panel__title">{{ group.title }}</h3>
+                    <dl class="facts">
+                        @for (line of group.lines; track line.label) {
+                            <dt>{{ line.label }}</dt>
+                            <dd>{{ line.value }}</dd>
+                        }
+                    </dl>
+                </div>
+            }
+        </div>
+
+        <div class="drawer__foot">
+            <button class="btn" type="button" [disabled]="busy()" (click)="edit()">
+                <adm-icon name="pen-line" />
+                Edit
+            </button>
+            <div class="buttons is-last">
+                @if (request().status === Status.VERIFIED) {
+                    <button class="btn" type="button" [disabled]="busy()" (click)="decided.emit({ changes: {}, status: Status.CLOSED })">Close</button>
+                } @else {
+                    @if (request().status !== Status.REJECTED) {
+                        <button class="btn is-danger" type="button" [disabled]="busy()" (click)="decided.emit({ changes: {}, status: Status.REJECTED })">Reject</button>
+                    }
+                    <button class="btn is-primary" type="button" [disabled]="busy()" (click)="decided.emit({ changes: {}, status: Status.VERIFIED })">Publish</button>
+                }
+            </div>
+        </div>
+    </div>
+} @else {
+    <form class="review__form" [formGroup]="form" (ngSubmit)="save()">
+        <div class="drawer__body">
+            <div class="fields">
+                <label class="field">
+                    <span class="field__label">First name</span>
+                    <input class="input" type="text" autocomplete="off" formControlName="firstName" />
+                </label>
+                <label class="field">
+                    <span class="field__label">Age</span>
+                    <input
+                        class="input"
+                        type="number"
+                        inputmode="numeric"
+                        min="0"
+                        max="130"
+                        formControlName="age"
+                        [class.is-wrong]="form.controls.age.invalid && form.controls.age.touched" />
+                    @if (form.controls.age.invalid && form.controls.age.touched) {
+                        <span class="field__error">From 0 to 130</span>
+                    }
+                </label>
+                <ng-container *ngTemplateOutlet="answer; context: { label: 'Gender', question: 'gender' }" />
+                <label class="field">
+                    <span class="field__label">Place</span>
+                    <input class="input" type="text" formControlName="location" admPlaces="cities" (placed)="place($event)" />
+                </label>
+                <label class="field">
+                    <span class="field__label">City</span>
+                    <input class="input" type="text" autocomplete="off" formControlName="city" />
+                </label>
+                <label class="field">
+                    <span class="field__label">State</span>
+                    <input class="input" type="text" autocomplete="off" formControlName="state" />
+                </label>
+                <label class="field is-wide">
+                    <span class="field__label">Diagnosis</span>
+                    <input class="input" type="text" autocomplete="off" formControlName="diagnosis" />
+                </label>
+                <ng-container *ngTemplateOutlet="answer; context: { label: 'Situation', question: 'situation' }" />
+                <ng-container *ngTemplateOutlet="answer; context: { label: 'Stage', question: 'journeyStage' }" />
+                <label class="field is-wide">
+                    <span class="field__label">Hospital</span>
+                    <input class="input" type="text" autocomplete="off" formControlName="hospital" />
+                </label>
+                <ng-container *ngTemplateOutlet="answer; context: { label: 'Who needs support', question: 'whoNeedsSupport' }" />
+                <ng-container *ngTemplateOutlet="answer; context: { label: 'Relationship', question: 'caregiverRelationship' }" />
+                <label class="field is-wide">
+                    <span class="field__label">
+                        Note
+                        <span class="field__hint number">{{ form.controls.additionalNote.value.length }} of {{ longestNote }}</span>
+                    </span>
+                    <textarea class="input" rows="5" formControlName="additionalNote" [attr.maxlength]="longestNote"></textarea>
+                </label>
+                <label class="check is-wide">
+                    <input type="checkbox" formControlName="isAnonymous" />
+                    <span>Anonymous<small>The name is not shown on the site</small></span>
+                </label>
+            </div>
+        </div>
+
+        <div class="drawer__foot">
+            <button class="btn" type="button" [disabled]="busy()" (click)="cancel()">Cancel</button>
+            <button class="btn is-primary is-last" type="submit" [disabled]="!form.dirty || busy()">Save</button>
+        </div>
+    </form>
+}
+
+<ng-template #answer let-label="label" let-question="question">
+    <label class="field" [formGroup]="form">
+        <span class="field__label">{{ label }}</span>
+        <select class="input" [formControlName]="question">
+            <!-- The server takes no empty gender. -->
+            @if (question !== 'gender' || !request().gender) {
+                <option value="">Not given</option>
+            }
+            @for (choice of choices(question); track choice[0]) {
+                <option [value]="choice[0]">{{ choice[1] }}</option>
+            }
+        </select>
+    </label>
+</ng-template>

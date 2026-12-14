@@ -35,7 +35,9 @@ export class ErrorInterceptor implements HttpInterceptor {
                 const isCatchingError = this.errorCodesForNotification.includes(error.status);
                 // if (isCatchingError) this.errorNotificationService.show(error.status);
 
-                if (error.status === 401 && !request.url.includes('/refresh')) {
+                // Everyone in the panel is an admin, so a 403 there means that the server no longer takes the token.
+                const isSignedOut = error.status === 401 || (error.status === 403 && this.address.startsWith('/admin'));
+                if (isSignedOut && !request.url.includes('/refresh')) {
                     return this.handle401Error(request, next);
                 }
                 
@@ -58,7 +60,10 @@ export class ErrorInterceptor implements HttpInterceptor {
                 catchError((err) => {
                     this.isRefreshing = false;
                     this.authService.logout();
-                    this.router.navigate(['/home']);
+                    // The panel comes back to the same place after a new sign-in.
+                    const returnUrl = this.address;
+                    if (returnUrl.startsWith('/admin')) this.router.navigate(['/login'], { queryParams: { returnUrl } });
+                    else this.router.navigate(['/home']);
                     return throwError(() => err);
                 })
             );
@@ -69,6 +74,12 @@ export class ErrorInterceptor implements HttpInterceptor {
             take(1),
             switchMap((token) => next.handle(this.addTokenHeader(request, token)))
         );
+    }
+
+    /** The page that is opening, or the open one. */
+    private get address(): string {
+        const opening = this.router.getCurrentNavigation()?.extractedUrl;
+        return opening ? this.router.serializeUrl(opening) : this.router.url;
     }
 
     private addTokenHeader(request: HttpRequest<any>, token: string): HttpRequest<any> {
