@@ -1,79 +1,65 @@
 import { HttpErrorResponse, HttpEvent, HttpHandler, HttpInterceptor, HttpRequest } from '@angular/common/http';
-import { Injectable } from '@angular/core';
+import { Inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { BehaviorSubject, Observable, catchError, filter, switchMap, take, throwError } from 'rxjs';
+import { Observable, catchError, finalize, map, shareReplay, switchMap, throwError } from 'rxjs';
 import { AuthService } from 'src/app/shared/services/auth.service';
-// import { ErrorNotificationService } from '../services/shared/error-notification.service';
-
+import { BASE_PATH_API } from 'src/app/shared/services/variables';
 
 @Injectable()
 export class ErrorInterceptor implements HttpInterceptor {
 
-    private readonly errorCodesForNotification: number[] = [400, 401, 403, 404, 500, 503];
-    private isRefreshing = false;
-    private refreshTokenSubject: BehaviorSubject<any> = new BehaviorSubject<any>(null);
+    /** The new token that is on its way. Requests refused at the same moment wait for the same one. */
+    private newToken$: Observable<string> | null = null;
 
     constructor(
         private authService: AuthService,
         private router: Router,
-        // private errorNotificationService: ErrorNotificationService
+        @Inject(BASE_PATH_API) private basePathApi: string
     ) {}
 
     intercept(request: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
         return next.handle(request).pipe(
-            catchError((error: HttpErrorResponse) => {
-                // let errorMessage = 'An error occurred';
-                // if (error.error instanceof ErrorEvent) {
-                //     // Client-side error
-                //     errorMessage = `Error: ${error.error.message}`;
-                // } else {
-                //     // Server-side error
-                //     errorMessage = `Error Code: ${error.status}\nMessage: ${error.message}`;
-                // }
-
-                // Notification for user
-                const isCatchingError = this.errorCodesForNotification.includes(error.status);
-                // if (isCatchingError) this.errorNotificationService.show(error.status);
-
-                // Everyone in the panel is an admin, so a 403 there means that the server no longer takes the token.
-                const isSignedOut = error.status === 401 || (error.status === 403 && this.address.startsWith('/admin'));
-                if (isSignedOut && !request.url.includes('/refresh')) {
-                    return this.handle401Error(request, next);
-                }
-                
-                return throwError(() => error.error);
-            })
+            catchError((error: HttpErrorResponse) =>
+                this.isSignedOut(request, error) ? this.askAgain(request, next) : throwError(() => error.error)
+            )
         );
     }
 
-    private handle401Error(request: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
-        if (!this.isRefreshing) {
-            this.isRefreshing = true;
-            this.refreshTokenSubject.next(null);
+    /** Only our server knows who is signed in: a 401 of a picture or of another service says nothing about it. */
+    private isSignedOut({ url }: HttpRequest<any>, { status }: HttpErrorResponse): boolean {
+        if (!url.startsWith(this.basePathApi) || url.includes('/refresh')) return false;
 
-            return this.authService.refreshToken().pipe(
-                switchMap((tokens: any) => {
-                    this.isRefreshing = false;
-                    this.refreshTokenSubject.next(tokens.token);
-                    return next.handle(this.addTokenHeader(request, tokens.token));
-                }),
-                catchError((err) => {
-                    this.isRefreshing = false;
-                    this.authService.logout();
-                    // The panel comes back to the same place after a new sign-in.
-                    const returnUrl = this.address;
-                    if (returnUrl.startsWith('/admin')) this.router.navigate(['/login'], { queryParams: { returnUrl } });
-                    else this.router.navigate(['/home']);
-                    return throwError(() => err);
-                })
-            );
-        }
+        // Everyone in the panel is an admin, so a 403 there means that the server no longer takes the token.
+        return status === 401 || (status === 403 && this.address.startsWith('/admin'));
+    }
 
-        return this.refreshTokenSubject.pipe(
-            filter(token => token !== null),
-            take(1),
-            switchMap((token) => next.handle(this.addTokenHeader(request, token)))
+    /** Takes a new token and sends the request once more. */
+    private askAgain(request: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
+        this.newToken$ ??= this.authService.refreshToken().pipe(
+            map((tokens: { token: string }) => tokens.token),
+            catchError((error) => this.leave(error)),
+            finalize(() => (this.newToken$ = null)),
+            shareReplay(1)
         );
+
+        return this.newToken$.pipe(
+            switchMap((token) => next.handle(this.addTokenHeader(request, token)).pipe(
+                catchError((error: HttpErrorResponse) =>
+                    this.isSignedOut(request, error) ? this.leave(error.error) : throwError(() => error.error)
+                )
+            ))
+        );
+    }
+
+    /** The sign-in is over. The panel comes back to the same place after a new one. */
+    private leave(error: unknown): Observable<never> {
+        const returnUrl = this.address;
+        this.authService.logout();
+
+        if (returnUrl.startsWith('/admin')) this.router.navigate(['/login'], { queryParams: { returnUrl } });
+        else this.router.navigate(['/home']);
+
+        return throwError(() => error);
     }
 
     /** The page that is opening, or the open one. */
