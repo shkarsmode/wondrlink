@@ -40,7 +40,7 @@ export class BlogComponent implements OnInit {
 
     private getPosts(isAddToExciting: boolean = false): void {
         this.isLoading = true;
-        this.postsService.getPosts(this.limit, this.page, true, ProjectTypeEnum.Wondrlink)
+        this.postsService.getPosts(this.limit, this.page, false, ProjectTypeEnum.Wondrlink)
             .pipe(take(1))
             .subscribe(response => {
                 this.posts = isAddToExciting ? [...this.posts, ...response.posts] : response.posts;

@@ -80,6 +80,8 @@
     <script>
         window.dataLayer = window.dataLayer || [];
         function gtag() { dataLayer.push(arguments); }
+        // Nothing about the admin panel goes to the statistics, and a link to a new password does not either.
+        Object.defineProperty(window, 'ga-disable-G-9FV8PMSLSG', { get: () => /^\/(admin|login)(\/|$)/.test(location.pathname) });
         gtag('js', new Date());
 
         gtag('config', 'G-9FV8PMSLSG');
