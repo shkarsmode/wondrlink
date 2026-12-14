@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { Component, Inject, OnInit, PLATFORM_ID } from '@angular/core';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { first } from 'rxjs';
 import { FlowDialogComponent } from 'src/app/flow/components/flow-dialog/flow-dialog.component';
@@ -49,10 +50,23 @@ export class BannerComponent implements OnInit {
         },
     ];
 
-    constructor(private dialog: MatDialog) {}
+    constructor(
+        private dialog: MatDialog,
+        @Inject(PLATFORM_ID) private platformId: object
+    ) {}
 
     public ngOnInit(): void {
         this.initDialogConfig();
+
+        // The server sends a page only when nothing is running on it, and it took five seconds to count the numbers up.
+        if (!isPlatformBrowser(this.platformId)) {
+            this.animatedStats = this.stats.map((stat) => ({
+                displayValue: stat.text ?? this.formatShortNumber(stat.value) + stat.suffix,
+                description: stat.description,
+            }));
+            return;
+        }
+
         setTimeout(() => {
             this.animatedStats = [];
             this.stats.forEach((stat) => {
