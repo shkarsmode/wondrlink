@@ -4,6 +4,12 @@
         @if (approved() !== null) {
             <span class="page__note number">{{ approved() }} approved</span>
         }
+        <div class="buttons">
+            <button class="btn" type="button" (click)="isAdding.set(true)">
+                <adm-icon name="plus" />
+                Add a helper
+            </button>
+        </div>
     </header>
 
     <div class="tools">
@@ -81,3 +87,7 @@
 
     <adm-pager [list]="list" />
 </section>
+
+@if (isAdding()) {
+    <adm-helper-form (added)="onAdded()" (closed)="isAdding.set(false)" />
+}

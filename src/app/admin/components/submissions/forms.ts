@@ -1,16 +1,18 @@
 import { spoken } from '../../kit/text';
 import { FormType, Submission } from '../../services/submission.service';
 
-/** The forms of wondrvoices.com. They all come as `custom`, with the name of the form among the answers. */
+/** The forms of wondrvoices.com, named as in the emails about them. They all come as `custom`, with the name of the form among the answers. */
 export const SITE_FORMS: Readonly<Record<string, string>> = {
     'clinic-cards': 'Cards for a clinic or group',
-    'volunteer': 'Volunteer',
+    'sponsor': 'Sponsoring blank cards',
+    'print-cards': 'Sponsoring printed cards',
+    'card-station': 'Hosting a card station',
+    'studio': 'Card sessions at a studio',
+    'school-chapter': 'Starting a school chapter',
+    'volunteer': 'Volunteering',
     'ambassador': 'Ambassador application',
-    'school-chapter': 'School chapter',
-    'card-station': 'Card station',
-    'sponsor': 'Card sponsor',
-    'partner': 'Partner',
-    'write-back': 'A patient wrote back',
+    'partner': 'Getting involved',
+    'write-back': 'Writing back',
     'share-card': 'Card from someone under 18',
 };
 
@@ -33,22 +35,28 @@ const QUESTIONS: Readonly<Record<string, string>> = {
     placeType: 'Type of place',
     email: 'Email',
     phone: 'Phone',
-    city: 'City and state',
+    shipping: 'Where we ship the cards',
+    city: 'City',
+    region: 'State or region',
+    country: 'Country',
     address: 'Address',
     spot: 'Spot',
     age: 'Age group',
     help: 'Wants to help with',
     source: 'Heard about us from',
+    ages: 'Who takes the classes',
     count: 'How many cards',
+    cardKind: 'Cards they can accept',
     pack: 'Pack',
+    cards: 'Cards',
     credit: 'Credit on the card',
     color: 'Color',
-    placement: 'Where the cards should go',
+    placement: 'Who will share the cards',
     shipTo: 'Mailing address',
     subject: 'Subject',
     message: 'Message',
     consent: 'Agreed to be contacted',
-    confirm: 'Checked the card and the spelling',
+    confirm: 'Agreed to how the cards are printed',
     share: 'Words may be shared anonymously',
 };
 

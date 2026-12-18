@@ -260,6 +260,11 @@ export class AuthService {
         return role === UserRoleEnum.ADMIN;
     }
 
+    /** Admins and helpers. What each of them sees there, the panel decides by the account. */
+    public get canOpenPanel(): boolean {
+        return this.isAdmin || this.storageService.get('role') === UserRoleEnum.HELPER;
+    }
+
     public sendVerificationCode(phone: number): Observable<any> {
         return this.http.post(`${this.authPathApi}/phone/send`, { phone });
     }

@@ -29,7 +29,7 @@ export class ErrorInterceptor implements HttpInterceptor {
     private isSignedOut({ url }: HttpRequest<any>, { status }: HttpErrorResponse): boolean {
         if (!url.startsWith(this.basePathApi) || url.includes('/refresh')) return false;
 
-        // Everyone in the panel is an admin, so a 403 there means that the server no longer takes the token.
+        // The panel asks only for what the account may see, so a 403 there means that the server no longer takes the token.
         return status === 401 || (status === 403 && this.address.startsWith('/admin'));
     }
 

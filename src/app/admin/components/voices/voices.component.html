@@ -1,11 +1,13 @@
 <section class="page">
     <header class="page__head">
         <h1 class="page__title">Voices</h1>
-        <div class="buttons">
-            <button class="btn is-quiet is-icon" type="button" aria-label="More for the gallery" [cdkMenuTriggerFor]="tools">
-                <adm-icon name="ellipsis" />
-            </button>
-        </div>
+        @if (!session.isHelper()) {
+            <div class="buttons">
+                <button class="btn is-quiet is-icon" type="button" aria-label="More for the gallery" [cdkMenuTriggerFor]="tools">
+                    <adm-icon name="ellipsis" />
+                </button>
+            </div>
+        }
     </header>
 
     <div class="tools">
@@ -82,13 +84,13 @@
                                 <adm-icon name="copy" />
                                 Copy the link to the picture
                             </button>
-                            @if (messageOf(voice); as message) {
+                            @if (!session.isHelper() && messageOf(voice); as message) {
                                 <a class="menu__item" cdkMenuItem routerLink="/admin/support-messages" [queryParams]="{ messageId: message }">
                                     <adm-icon name="message-square" />
                                     Open the message
                                 </a>
                             }
-                            @if (voice.sourceSupportRequestId; as request) {
+                            @if (!session.isHelper() && voice.sourceSupportRequestId; as request) {
                                 <a class="menu__item" cdkMenuItem routerLink="/admin/support-requests" [queryParams]="{ q: request }">
                                     <adm-icon name="heart-handshake" />
                                     Open the request
@@ -100,7 +102,7 @@
                                     Open on the site
                                 </a>
                             }
-                            @if (!session.isModerator()) {
+                            @if (!session.isModerator() && !session.isHelper()) {
                                 <button class="menu__item is-danger" type="button" cdkMenuItem (cdkMenuItemTriggered)="remove(voice)">
                                     <adm-icon name="trash" />
                                     Delete

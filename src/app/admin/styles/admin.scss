@@ -639,7 +639,7 @@ body.adm {
         padding: 0 8px;
         border-radius: var(--radius);
 
-        &:hover {
+        &:is(button):hover {
             background: var(--pressed);
         }
     }

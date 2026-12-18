@@ -15,11 +15,7 @@
     @case ('ready') {
         <div class="shell" [class.is-narrow]="isNarrow()">
             <aside class="side">
-                <button class="space" type="button" [cdkMenuTriggerFor]="spaces" [attr.aria-label]="workspace().name + ', change the site'">
-                    <img class="space__mark" [src]="workspace().mark" alt="" />
-                    <span class="space__name">{{ workspace().name }}</span>
-                    <adm-icon class="space__arrow" name="chevrons-up-down" [size]="16" />
-                </button>
+                <ng-container [ngTemplateOutlet]="space" />
 
                 <nav class="side__nav" aria-label="Sections">
                     @for (group of menu(); track $index) {
@@ -66,11 +62,7 @@
             </aside>
 
             <header class="top">
-                <button class="space" type="button" [cdkMenuTriggerFor]="spaces" [attr.aria-label]="workspace().name + ', change the site'">
-                    <img class="space__mark" [src]="workspace().mark" alt="" />
-                    <span class="space__name">{{ workspace().name }}</span>
-                    <adm-icon class="space__arrow" name="chevrons-up-down" [size]="16" />
-                </button>
+                <ng-container [ngTemplateOutlet]="space" />
                 <button class="top__account" type="button" aria-label="Menu and account" (click)="isMenuOpen.set(true)">
                     <adm-avatar [name]="session.name()" [picture]="session.user()?.avatar" />
                 </button>
@@ -80,23 +72,25 @@
                 <router-outlet />
             </main>
 
-            <nav class="bar" aria-label="Main sections">
-                @for (section of bar(); track section.path) {
-                    <a class="bar__link" [routerLink]="section.path" routerLinkActive="is-on" ariaCurrentWhenActive="page" (click)="onSection($event, section)">
-                        <span class="bar__icon">
-                            <adm-icon [name]="section.icon" [size]="22" />
-                            @if (section.waiting?.(); as waiting) {
-                                <span class="bar__count">{{ waiting > 99 ? '99+' : waiting }}</span>
-                            }
-                        </span>
-                        {{ section.short }}
-                    </a>
-                }
-                <button class="bar__link" type="button" aria-haspopup="dialog" (click)="isMenuOpen.set(true)">
-                    <span class="bar__icon"><adm-icon name="ellipsis" [size]="22" /></span>
-                    More
-                </button>
-            </nav>
+            @if (!session.isHelper()) {
+                <nav class="bar" aria-label="Main sections">
+                    @for (section of bar(); track section.path) {
+                        <a class="bar__link" [routerLink]="section.path" routerLinkActive="is-on" ariaCurrentWhenActive="page" (click)="onSection($event, section)">
+                            <span class="bar__icon">
+                                <adm-icon [name]="section.icon" [size]="22" />
+                                @if (section.waiting?.(); as waiting) {
+                                    <span class="bar__count">{{ waiting > 99 ? '99+' : waiting }}</span>
+                                }
+                            </span>
+                            {{ section.short }}
+                        </a>
+                    }
+                    <button class="bar__link" type="button" aria-haspopup="dialog" (click)="isMenuOpen.set(true)">
+                        <span class="bar__icon"><adm-icon name="ellipsis" [size]="22" /></span>
+                        More
+                    </button>
+                </nav>
+            }
         </div>
 
         @if (isMenuOpen()) {
@@ -141,6 +135,21 @@
 }
 
 <adm-toasts />
+
+<ng-template #space>
+    @if (session.isHelper()) {
+        <div class="space">
+            <img class="space__mark" [src]="workspace().mark" alt="" />
+            <span class="space__name">{{ workspace().name }}</span>
+        </div>
+    } @else {
+        <button class="space" type="button" [cdkMenuTriggerFor]="spaces" [attr.aria-label]="workspace().name + ', change the site'">
+            <img class="space__mark" [src]="workspace().mark" alt="" />
+            <span class="space__name">{{ workspace().name }}</span>
+            <adm-icon class="space__arrow" name="chevrons-up-down" [size]="16" />
+        </button>
+    }
+</ng-template>
 
 <ng-template #spaces>
     <div class="menu" cdkMenu aria-label="Site">

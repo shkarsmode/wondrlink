@@ -86,7 +86,7 @@ export class LoginComponent {
 
         // The panel sends here with the address that was asked for.
         const asked = this.query.get('returnUrl') ?? '';
-        await this.router.navigateByUrl(this.auth.isAdmin ? (/^\/admin(?=[/?]|$)/.test(asked) ? asked : '/admin') : '/');
+        await this.router.navigateByUrl(this.auth.canOpenPanel ? (/^\/admin(?=[/?]|$)/.test(asked) ? asked : '/admin') : '/');
     }
 
     protected async askForLetter(): Promise<void> {

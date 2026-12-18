@@ -3,7 +3,7 @@ import { Route, Routes } from '@angular/router';
 import { ProjectTypeEnum } from '../shared/interfaces/project-type.enum';
 import { AdminComponent } from './admin.component';
 import { ProjectService } from './services/project.service';
-import { notForModerators } from './services/session.service';
+import { cardsForHelpers, notForModerators } from './services/session.service';
 
 /** Screens with a form ask before unsaved changes are lost: on the way to another section and on closing the window of a row. */
 const guarded: Pick<Route, 'canDeactivate' | 'runGuardsAndResolvers'> = {
@@ -16,6 +16,7 @@ export const ADMIN_ROUTES: Routes = [
     {
         path: '',
         component: AdminComponent,
+        canActivateChild: [cardsForHelpers],
         children: [
             {
                 path: '',

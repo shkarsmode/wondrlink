@@ -6,7 +6,7 @@ import { AvatarComponent } from '../../kit/avatar.component';
 import { IconComponent } from '../../kit/icon.component';
 import { StatusComponent } from '../../kit/status.component';
 import { isGone, WhenPipe } from '../../kit/text';
-import { nameOf } from '../../services/session.service';
+import { nameOf, roleOf } from '../../services/session.service';
 import { UserRemovalService } from '../../services/user-removal.service';
 
 interface Fact {
@@ -42,7 +42,7 @@ export class UserComponent {
             { label: 'Type', value: user.type && user.type !== 'none' ? user.type : '' },
             { label: 'Company', value: user.companyName },
             { label: 'Position', value: user.position },
-            { label: 'Role', value: user.role === 'ADMIN' ? 'Admin' : '' },
+            { label: 'Role', value: roleOf(user) },
         ].filter((fact): fact is Fact => !!fact.value);
     });
 

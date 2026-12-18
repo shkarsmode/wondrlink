@@ -5,31 +5,35 @@
         <div class="review__about">
             <adm-status [value]="voice().status" />
             <span class="muted number">{{ voice().createdAt | when: 'full' }}</span>
-            @if (messageId()) {
-                <a class="link" routerLink="/admin/support-messages" [queryParams]="{ messageId: messageId() }">From a support message</a>
-            }
-            @if (voice().sourceSupportRequestId; as request) {
-                <a class="link" routerLink="/admin/support-requests" [queryParams]="{ q: request }">Request {{ request }}</a>
+            @if (!session.isHelper()) {
+                @if (messageId()) {
+                    <a class="link" routerLink="/admin/support-messages" [queryParams]="{ messageId: messageId() }">From a support message</a>
+                }
+                @if (voice().sourceSupportRequestId; as request) {
+                    <a class="link" routerLink="/admin/support-requests" [queryParams]="{ q: request }">Request {{ request }}</a>
+                }
             }
         </div>
 
         <div class="fields">
-            <label class="field">
+            <label class="field" [class.is-wide]="session.isHelper()">
                 <span class="field__label">First name</span>
                 <input class="input" type="text" autocomplete="off" formControlName="firstName" />
             </label>
-            <label class="field">
-                <span class="field__label">Email</span>
-                <input
-                    class="input"
-                    type="email"
-                    autocomplete="off"
-                    formControlName="email"
-                    [class.is-wrong]="form.controls.email.invalid && form.controls.email.touched" />
-                @if (form.controls.email.invalid && form.controls.email.touched) {
-                    <span class="field__error">Not an email address</span>
-                }
-            </label>
+            @if (!session.isHelper()) {
+                <label class="field">
+                    <span class="field__label">Email</span>
+                    <input
+                        class="input"
+                        type="email"
+                        autocomplete="off"
+                        formControlName="email"
+                        [class.is-wrong]="form.controls.email.invalid && form.controls.email.touched" />
+                    @if (form.controls.email.invalid && form.controls.email.touched) {
+                        <span class="field__error">Not an email address</span>
+                    }
+                </label>
+            }
             <div class="field is-wide">
                 <label class="field__label" for="voice-place">Place</label>
                 <input class="input" id="voice-place" type="text" formControlName="location" admPlaces (placed)="place($event)" />

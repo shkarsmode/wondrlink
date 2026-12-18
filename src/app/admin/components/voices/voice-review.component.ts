@@ -12,6 +12,7 @@ import { WhenPipe } from '../../kit/text';
 import { ToastService } from '../../kit/toasts.component';
 import { showWrongField } from '../../kit/wrong-field';
 import { PictureService } from '../../services/picture.service';
+import { SessionService } from '../../services/session.service';
 
 export interface VoiceDecision {
     readonly changes: Partial<IVoice>;
@@ -37,6 +38,7 @@ export class VoiceReviewComponent implements OnInit {
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly pictures = inject(PictureService);
     private readonly toasts = inject(ToastService);
+    protected readonly session = inject(SessionService);
 
     public readonly voice = input.required<IVoice>();
     public readonly busy = input(false);

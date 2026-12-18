@@ -1,7 +1,8 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateChildFn, CanActivateFn, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { IUser } from 'src/app/shared/interfaces/IUser';
+import { UserRoleEnum } from 'src/app/shared/interfaces/UserRoleEnum';
 import { AuthService } from 'src/app/shared/services/auth.service';
 import { UserService } from 'src/app/shared/services/user.service';
 
@@ -23,6 +24,8 @@ export class SessionService {
         return user ? nameOf(user) : '';
     });
     public readonly isModerator = computed(() => this.users.moderators.includes(this.account()?.email ?? ''));
+    /** Looks through the cards and has no other section. The server holds to the same. */
+    public readonly isHelper = computed(() => this.account()?.role === UserRoleEnum.HELPER);
 
     /** Asks the server once. After a failure the next call asks again. */
     public load(): Promise<IUser | null> {
@@ -51,6 +54,20 @@ export class SessionService {
 export function nameOf(user: Pick<IUser, 'fullName' | 'firstName' | 'lastName' | 'email'>): string {
     return [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.fullName?.trim() || user.email || 'No name';
 }
+
+/** What an account may do in the panel, in a word. People who only signed up have none. */
+export function roleOf({ role }: Pick<IUser, 'role'>): string {
+    return role === UserRoleEnum.ADMIN ? 'Admin' : role === UserRoleEnum.HELPER ? 'Helper' : '';
+}
+
+/** Whatever address a helper opens, it is the cards. */
+export const cardsForHelpers: CanActivateChildFn = async ({ routeConfig }) => {
+    const session = inject(SessionService);
+    const router = inject(Router);
+
+    await session.load();
+    return !session.isHelper() || routeConfig?.path === 'voices' || router.createUrlTree(['/admin/voices']);
+};
 
 /** A moderator works with cards and posts, not with the people who signed up. */
 export const notForModerators: CanActivateFn = async () => {

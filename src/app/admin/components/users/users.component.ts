@@ -14,8 +14,9 @@ import { RowDirective } from '../../kit/row.directive';
 import { SearchComponent } from '../../kit/search.component';
 import { StatusComponent } from '../../kit/status.component';
 import { WhenPipe } from '../../kit/text';
-import { nameOf } from '../../services/session.service';
+import { nameOf, roleOf } from '../../services/session.service';
 import { UserRemovalService } from '../../services/user-removal.service';
+import { HelperFormComponent } from './helper-form.component';
 
 @Component({
     selector: 'app-users',
@@ -25,6 +26,7 @@ import { UserRemovalService } from '../../services/user-removal.service';
         CdkMenu,
         CdkMenuItem,
         CdkMenuTrigger,
+        HelperFormComponent,
         IconComponent,
         ListStateComponent,
         PagerComponent,
@@ -44,6 +46,7 @@ export class UsersComponent {
 
     protected readonly nameOf = nameOf;
     protected readonly approved = signal<number | null>(null);
+    protected readonly isAdding = signal(false);
     protected readonly types = [
         { value: '', label: 'All types' },
         { value: UserTypeEnum.Patient, label: 'Patients' },
@@ -69,8 +72,14 @@ export class UsersComponent {
     }
 
     protected roleOf(user: IUser): string {
-        if (this.api.moderators.includes(user.email)) return 'Moderator';
-        return user.role === 'ADMIN' ? 'Admin' : '';
+        return this.api.moderators.includes(user.email) ? 'Moderator' : roleOf(user);
+    }
+
+    /** The newest accounts come first, so the new one is in sight. */
+    protected onAdded(): void {
+        this.isAdding.set(false);
+        this.list.reload();
+        this.countApproved();
     }
 
     protected open(user: IUser): void {

@@ -1,5 +1,5 @@
 import { CdkMenu, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal, Signal, ViewEncapsulation } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -39,6 +39,7 @@ const NARROW_KEY = 'adminMenuNarrow';
         CdkMenuTrigger,
         DrawerComponent,
         IconComponent,
+        NgTemplateOutlet,
         RouterLink,
         RouterLinkActive,
         RouterOutlet,
@@ -72,6 +73,8 @@ export class AdminComponent {
             { path: '/admin/support-requests', label: 'Support requests', short: 'Requests', icon: 'heart-handshake', waiting: this.waiting.requests },
             { path: '/admin/submissions', label: 'Submissions', short: 'Forms', icon: 'inbox' },
         ];
+        if (this.session.isHelper()) return [incoming.slice(0, 1)];
+
         const own: Section[] = [
             { path: '/admin/posts', label: 'Posts', short: 'Posts', icon: 'file-text' },
             ...(this.session.isModerator() ? [] : [{ path: '/admin/users', label: 'Users', short: 'Users', icon: 'users' } as const]),
@@ -96,8 +99,11 @@ export class AdminComponent {
 
     protected async start(): Promise<void> {
         this.state.set('loading');
-        this.state.set((await this.session.load()) ? 'ready' : 'failed');
-        if (this.state() === 'ready') this.waiting.refresh();
+        const account = await this.session.load();
+        // The cards are WondrVoices, whichever site was open in this browser before.
+        if (this.session.isHelper()) this.project.change(ProjectTypeEnum.Wondrvoices);
+        this.state.set(account ? 'ready' : 'failed');
+        if (account) this.waiting.refresh();
     }
 
     /**

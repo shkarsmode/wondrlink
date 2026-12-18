@@ -26,6 +26,13 @@ export class UserService {
             .get<IUser>(`${this.basePathApi}/${this.userPath}/my`);
     }
 
+    /** The person gets a letter with a link to choose a password. */
+    public addHelper(helper: { name: string; email: string }): Observable<{ id: number; isLetterSent: boolean }> {
+        return this.http.post<{ id: number; isLetterSent: boolean }>(
+            `${this.basePathApi}/${this.userPath}/helpers`, helper
+        );
+    }
+
     public getActiveUsersCount(): Observable<{ count: number }> {
         return this.http.get<{ count: number }>(
             `${this.basePathApi}/${this.userPath}/count-of-approved-users`

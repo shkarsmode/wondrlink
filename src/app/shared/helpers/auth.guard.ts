@@ -27,7 +27,7 @@ export class AuthGuard {
         state: RouterStateSnapshot
     ): Observable<boolean> | Promise<boolean> | boolean {
         
-        if (!this.authService.isAdmin) {
+        if (!this.authService.canOpenPanel) {
             this.router.navigate(['/login'], {
                 queryParams: { returnUrl: state.url },
             });
