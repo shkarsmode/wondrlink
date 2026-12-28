@@ -1,0 +1,64 @@
+<section class="page">
+    <header class="page__head">
+        <h1 class="page__title">Chosen to print</h1>
+        <p class="page__note">How often people pressed Print or Save for a card. We cannot tell if a page really printed</p>
+    </header>
+
+    <div class="tools">
+        <select #days class="input" aria-label="Period" (change)="list.set({ days: days.value })">
+            @for (period of periods; track period.value) {
+                <option [value]="period.value" [selected]="period.value === list.query().days">{{ period.label }}</option>
+            }
+        </select>
+    </div>
+
+    @if (list.items().length) {
+        <div class="panel before-list">
+            <div class="panel__part">
+                <dl class="facts">
+                    <dt>Chosen</dt>
+                    <dd>{{ times() === 1 ? 'once' : times() + ' times' }}, {{ list.total() === 1 ? 'one card' : list.total() + ' different cards' }}</dd>
+                    <dt>Buttons</dt>
+                    <dd>{{ buttons() }}</dd>
+                    <dt>Styles</dt>
+                    <dd>{{ styles() }}</dd>
+                </dl>
+            </div>
+        </div>
+    }
+
+    <div class="panel is-flush">
+        <adm-list-state [list]="list" [empty]="list.query().days ? 'No cards were chosen in these days' : 'No cards were chosen yet'">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Card</th>
+                        <th>Times</th>
+                        <th>Buttons</th>
+                        <th>Last time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (card of list.items(); track card.id) {
+                        <tr (admRow)="open(card)">
+                            <td class="on-left">
+                                <div class="with-thumb">
+                                    <span class="thumb"><img admPicture [src]="card.img | picture: 160" alt="" loading="lazy" /></span>
+                                    <div>
+                                        <a class="cell-title" routerLink="/admin/voices" [queryParams]="linkOf(card)">{{ card.location || 'No place' }}</a>
+                                        <span class="muted number">#{{ card.id }}</span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="cell-number on-right is-first">{{ card.times }}<span class="only-phone">{{ card.times === 1 ? ' time' : ' times' }}</span></td>
+                            <td class="on-left muted">{{ buttonsOf(card) }}</td>
+                            <td class="cell-number on-right">{{ card.lastAt | when }}</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </adm-list-state>
+    </div>
+
+    <adm-pager [list]="list" />
+</section>

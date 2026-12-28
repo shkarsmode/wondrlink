@@ -58,6 +58,11 @@ export const ADMIN_ROUTES: Routes = [
                 loadComponent: () => import('./components/submissions/submissions.component').then((m) => m.SubmissionsComponent),
             },
             {
+                path: 'prints',
+                title: 'Chosen to print - Admin',
+                loadComponent: () => import('./components/prints/prints.component').then((m) => m.PrintsComponent),
+            },
+            {
                 path: 'voices',
                 title: 'Voices - Admin',
                 ...guarded,

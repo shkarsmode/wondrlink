@@ -54,6 +54,7 @@ const QUESTIONS: Readonly<Record<string, string>> = {
     count: 'How many cards',
     often: 'How often',
     cardKind: 'Cards they can accept',
+    prayerCards: 'Cards with a prayer',
     pack: 'Pack',
     cards: 'Cards',
     credit: 'Credit on the card',

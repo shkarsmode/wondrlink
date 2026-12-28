@@ -72,6 +72,7 @@ export class AdminComponent {
             { path: '/admin/support-messages', label: 'Support messages', short: 'Messages', icon: 'message-square', waiting: this.waiting.messages },
             { path: '/admin/support-requests', label: 'Support requests', short: 'Requests', icon: 'heart-handshake', waiting: this.waiting.requests },
             { path: '/admin/submissions', label: 'Submissions', short: 'Forms', icon: 'inbox' },
+            { path: '/admin/prints', label: 'Chosen to print', short: 'Prints', icon: 'printer' },
         ];
         if (this.session.isHelper()) return [incoming.slice(0, 1)];
 
@@ -83,7 +84,8 @@ export class AdminComponent {
 
         return this.workspace().type === ProjectTypeEnum.Wondrvoices ? [incoming, own] : [own];
     });
-    protected readonly bar = computed(() => this.menu()[0]);
+    /** The first four fit on a phone. The others are under More. */
+    protected readonly bar = computed(() => this.menu()[0].slice(0, 4));
 
     constructor() {
         wearPanelLook();
